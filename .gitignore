@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.db
+*.zip
+node_modules/
+.env
+.next/
+_incoming/
