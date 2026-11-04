@@ -2,7 +2,7 @@
 
 Draft v1 · Roman Urdu + English technical terms · Prepared with Claude
 
-Last updated: 2026-11-04 16:37
+Last updated: 2026-11-04 16:48
 
 > Yeh document aap ki requirements (40+ concurrent users, internal + vendors, alag alag databases, internet outage mein kaam, AI agents) ko saamne rakh kar likha gaya hai. Jahan mujhe andaza lagana pada wahan **[ASSUMPTION]** likha hai, aur aakhir mein "Open questions" ki list hai.
 
@@ -420,6 +420,7 @@ Uske baad user batayega: inspection vendor portal, ya agla link.
 - 2026-11-04 09:28 · DN: Excel jaisi keys, Description edit (✎), auto Job No/Del No (`dn_numbers.json`, `/api/numbers`), New Job No. / Next DN (same job) buttons; `start_dn.ps1` launcher. Browser mein test hua.
 - 2026-11-04 11:35 · DN: Description ab `keyword` se; Save (`stock_movements`), Download PDF/Excel, Saved DNs aur TRS Jobs viewer pages. Test hua.
 - 2026-11-04 11:35 · DN -> `trs.jobs` link (job_no, customer, rig_name, well_no, power_unit_no, tong_no, fms_no, spider_no, jam_no, date_of_delivery), Save result box. User ne test kar ke OK kiya.
+- 2026-11-04 16:48 · DN: keys, description edit, auto job/del number
 <!-- LOG:END -->
 
 ---
@@ -529,7 +530,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 ### File manifest (auto: `python docs\erp_doc.py manifest`)
 
 <!-- MANIFEST:START -->
-Scanned 2026-11-04 16:37 - 28 files (databases, PDFs, zips excluded)
+Scanned 2026-11-04 16:48 - 28 files (databases, PDFs, zips excluded)
 
 | File | Bytes | Modified | SHA256 |
 |---|---|---|---|
@@ -551,9 +552,9 @@ Scanned 2026-11-04 16:37 - 28 files (databases, PDFs, zips excluded)
 | `modules/operations/trs/delivery-ticket/README.md` | 1563 | 2026-10-30 15:59 | 9731622c81 |
 | `modules/operations/trs/delivery-ticket/dn_numbers.json` | 166 | 2026-11-04 16:33 | 147a77406d |
 | `modules/operations/trs/delivery-ticket/fill_template.py` | 3857 | 2026-10-30 15:57 | f94c61851b |
-| `modules/operations/trs/delivery-ticket/index.html` | 71584 | 2026-11-04 16:16 | ff936fe588 |
+| `modules/operations/trs/delivery-ticket/index.html` | 73033 | 2026-11-04 16:45 | 7de9df3187 |
 | `modules/operations/trs/delivery-ticket/sample.json` | 540 | 2026-10-30 15:57 | 8297c36e30 |
-| `modules/operations/trs/delivery-ticket/server.py` | 21734 | 2026-11-04 16:15 | deb7c64790 |
+| `modules/operations/trs/delivery-ticket/server.py` | 27063 | 2026-11-04 16:45 | 5023c00665 |
 | `modules/operations/trs/delivery-ticket/start_dn.ps1` | 718 | 2026-11-04 14:19 | ee24ecbd66 |
 | `modules/operations/trs/tpt-job-order/QAF-034_template.docx` | 44680 | 2026-10-31 06:39 | f300b0778b |
 | `modules/operations/trs/tpt-job-order/README.md` | 1992 | 2026-11-02 03:57 | 62cd8eaf2a |

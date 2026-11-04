@@ -5,7 +5,7 @@ POST /print (JSON)  ->  PDF made from the ORIGINAL QA template (layout untouched
 """
 import datetime, html, json, os, re, shutil, subprocess, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote
 from fill_template import fill
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -102,17 +102,54 @@ def jobs_page(err=""):
     msg = ('<p class="err">Database not reachable: %s</p>' % e(err)) if err else (
         "<p>%d job(s) shown (newest first, max 300) &bull; %d columns &bull; database trs, table jobs.</p>" % (len(rows), len(cols)))
     th = "".join("<th>%s<br><small>%s</small></th>" % (e(JOBS_HEADINGS.get(c, c)), e(c)) for c in cols)
-    tb = "".join("<tr>" + "".join("<td>%s</td>" % e(c) for c in r) + "</tr>" for r in rows)
+    ji = cols.index("job_no") if "job_no" in cols else -1
+    cell = lambda k, c: ("<td><a href='/job?no=%s'>%s</a></td>" % (quote(str(c), safe=""), e(c))) if (k == ji and c) else "<td>%s</td>" % e(c)
+    tb = "".join("<tr>" + "".join(cell(k, c) for k, c in enumerate(r)) + "</tr>" for r in rows)
     return ("<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>TRS Jobs</title>"
             "<style>:root{color-scheme:light dark}body{font:13px Arial,sans-serif;margin:16px}table{border-collapse:collapse}"
             "th,td{border:1px solid #888;padding:4px 7px;text-align:left;vertical-align:top;white-space:nowrap}th{background:#8886;position:sticky;top:0}small{font-weight:400;opacity:.65}.err{color:#c00;font-weight:700}"
             ".w{overflow:auto;max-height:78vh}input{padding:5px 8px;width:260px}</style></head><body><h2>TRS Jobs (read-only)</h2>"
-            "<p><a href='/'>&larr; Back to Delivery Ticket</a> &nbsp; <a href='/jobs'>Refresh</a> &nbsp; <a href='/saved'>Saved DNs</a></p>" + msg +
+            "<p><a href='/'>&larr; Back to Delivery Ticket</a> &nbsp; <a href='/jobs'>Refresh</a></p>" + msg +
             "<p><input id='f' placeholder='Filter rows (job no, customer, rig...)' autocomplete='off'></p>"
             "<div class='w'><table id='t'><tr>" + th + "</tr>" + tb + "</table></div>"
             "<script>document.getElementById('f').oninput=function(){var q=this.value.toLowerCase();"
             "document.querySelectorAll('#t tr').forEach(function(r,i){if(i)r.style.display=r.textContent.toLowerCase().indexOf(q)<0?'none':''})}</script>"
             "</body></html>").encode("utf-8")
+
+RO = "-c default_transaction_read_only=on"
+DN_LIST_SQL = ("SELECT del_no, dn_date, data->>'client', jsonb_array_length(COALESCE(data->'items', '[]'::jsonb)), updated_at "
+               "FROM delivery_tickets WHERE job_no = %s ORDER BY created_at, id")
+
+def job_page(no):
+    """All saved DNs of one job (click a Del No to open it in the DN form). Read-only."""
+    import psycopg
+    info, dns = None, []
+    with psycopg.connect(TRS_DSN, connect_timeout=3, options=RO) as conn:
+        cur = conn.execute("SELECT * FROM jobs WHERE job_no = %s", (no,))
+        row = cur.fetchone()
+        if row: info = dict(zip([c.name for c in cur.description], row))
+        try: dns = conn.execute(DN_LIST_SQL, (no,)).fetchall()
+        except Exception as ex:
+            if getattr(ex, "sqlstate", None) != "42P01": raise      # 42P01 = table not created yet (no DN saved with this version)
+    e = lambda v: html.escape("" if v is None else str(v))
+    lab = [("customer", "Client"), ("rig_name", "Rig"), ("well_no", "Well"), ("date_of_delivery", "Delivery date")]
+    sm = " &nbsp;&bull;&nbsp; ".join("<b>%s:</b> %s" % (l, e(info.get(k))) for k, l in lab if info and info.get(k))
+    rows = "".join("<tr><td><a href='/?open=%s'>%s</a></td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" %
+                   (quote(str(d[0]), safe=""), e(d[0]), e(d[1]), e(d[2]), e(d[3]), e(str(d[4])[:19])) for d in dns)
+    body = ("<table><tr><th>Del No (click to open)</th><th>Date</th><th>Client</th><th>Item rows</th><th>Saved at</th></tr>" + rows + "</table>") if dns else \
+           "<p>No DN is stored for this job yet. (Only DNs saved with this version of the form are stored; press Save in the DN form.)</p>"
+    return ("<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Job " + e(no) + "</title>"
+            "<style>:root{color-scheme:light dark}body{font:15px Arial,sans-serif;margin:16px}table{border-collapse:collapse}"
+            "th,td{border:1px solid #888;padding:7px 12px;text-align:left}th{background:#8885}a{font-weight:700}.err{color:#c00;font-weight:700}</style></head><body>"
+            "<h2>Job " + e(no) + " - Delivery Tickets</h2><p><a href='/jobs'>&larr; TRS Jobs</a> &nbsp; <a href='/'>Delivery Ticket form</a></p>"
+            "<p>" + (sm or "Job not found in the jobs table.") + "</p>" + body + "</body></html>").encode("utf-8")
+
+def get_dn(del_no):
+    import psycopg
+    with psycopg.connect(TRS_DSN, connect_timeout=3, options=RO) as conn:
+        row = conn.execute("SELECT data FROM delivery_tickets WHERE del_no = %s", (del_no,)).fetchone()
+    if not row: return None
+    return json.loads(row[0]) if isinstance(row[0], str) else row[0]
 
 SAVED_SQL = """SELECT sm.id, sm.reference_no, sm.moved_on, sm.qty, e.keyword, e.asset_number, c.sheet_name, sm.note, sm.created_at
 FROM stock_movements sm JOIN equipment e ON e.id = sm.equipment_id JOIN categories c ON c.id = e.category_id
@@ -190,7 +227,17 @@ def save_job(p):
             action = "added"
             names = ["job_no"] + list(vals)
             conn.execute("INSERT INTO jobs (" + ", ".join(names) + ") VALUES (" + ", ".join(["%s"] * len(names)) + ")", (job,) + tuple(vals.values()))
-    return {"job_no": job, "action": action, "fields": vals}
+        stored = False
+        form, delno = p.get("form"), (p.get("delNo") or "").strip()
+        if isinstance(form, dict) and delno:       # the whole DN (header + all rows) so it can be reopened from the job
+            conn.execute("CREATE TABLE IF NOT EXISTS delivery_tickets (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, job_no TEXT NOT NULL, "
+                         "del_no TEXT NOT NULL UNIQUE, dn_date TEXT, data JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_delivery_tickets_job ON delivery_tickets (job_no)")
+            conn.execute("INSERT INTO delivery_tickets (job_no, del_no, dn_date, data) VALUES (%s, %s, %s, %s::jsonb) "
+                         "ON CONFLICT (del_no) DO UPDATE SET job_no = EXCLUDED.job_no, dn_date = EXCLUDED.dn_date, data = EXCLUDED.data, updated_at = now()",
+                         (job, delno, (p.get("date") or "").strip(), json.dumps(form)))
+            stored = True
+    return {"job_no": job, "action": action, "fields": vals, "dn_stored": stored}
 
 def _qty(v):
     m = re.search(r"\d+(?:\.\d+)?", str(v or ""))
@@ -245,6 +292,23 @@ class H(BaseHTTPRequestHandler):
                 body, code = json.dumps({"matches": [], "error": "inventory unavailable", "reason": (type(e).__name__ + ": " + str(e)) if local else ""}).encode(), 503
             self.send_response(code); self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if u.path == "/job":
+            no = parse_qs(u.query).get("no", [""])[0].strip()
+            try: body = job_page(no)
+            except Exception as ex:
+                print("job page failed:", ex, file=sys.stderr)
+                body = ("<p style='font:15px Arial'>Could not load job: %s</p>" % html.escape(type(ex).__name__ + ": " + str(ex) if self.client_address[0] in ("127.0.0.1", "::1") else "unavailable")).encode("utf-8")
+            self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+        if u.path == "/api/dn":
+            try:
+                d = get_dn(parse_qs(u.query).get("del", [""])[0].strip())
+                body, code = json.dumps({"data": d}).encode(), (200 if d is not None else 404)
+            except Exception as ex:
+                print("dn open failed:", ex, file=sys.stderr)
+                body, code = json.dumps({"error": "unavailable"}).encode(), 503
+            self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
         if u.path == "/jobs":
             try: body = jobs_page()
