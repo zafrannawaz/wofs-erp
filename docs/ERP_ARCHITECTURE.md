@@ -2,7 +2,7 @@
 
 Draft v1 · Roman Urdu + English technical terms · Prepared with Claude
 
-Last updated: 2026-11-03 16:34
+Last updated: 2026-11-04 09:34
 
 > Yeh document aap ki requirements (40+ concurrent users, internal + vendors, alag alag databases, internet outage mein kaam, AI agents) ko saamne rakh kar likha gaya hai. Jahan mujhe andaza lagana pada wahan **[ASSUMPTION]** likha hai, aur aakhir mein "Open questions" ki list hai.
 
@@ -405,6 +405,8 @@ Har bare step par Claude updated md deta hai: usay download karke `docs\` mein p
 - 2026-11-02 · Complete ERP architecture document (v1) bana; PROJECT_HANDOFF.md is file mein mila di gayi.
 - 2026-11-02 · Continuation protocol + erp_doc.py (auto manifest/log) add hua.
 - 2026-11-03 16:34 · TRS PostgreSQL database trs bana: table jobs (49 columns), kisi se linked nahi
+- 2026-11-03 16:41 · Step 1 mukammal: Node, Git, PostgreSQL ready; project Git mein; pehla commit
+- 2026-11-04 09:34 · TRS MPI database trs_mpi bana: 32 categories, 1285 items, 4 calibration registers, inspection+agent hooks, kuch linked nahi
 <!-- LOG:END -->
 
 ---
@@ -501,10 +503,11 @@ CREATE TABLE IF NOT EXISTS jobs (
 ### File manifest (auto: `python docs\erp_doc.py manifest`)
 
 <!-- MANIFEST:START -->
-Scanned 2026-11-03 16:34 - 19 files (databases, PDFs, zips excluded)
+Scanned 2026-11-04 09:34 - 26 files (databases, PDFs, zips excluded)
 
 | File | Bytes | Modified | SHA256 |
 |---|---|---|---|
+| `.gitignore` | 68 | 2026-11-03 16:38 | 6613b53be6 |
 | `docs/erp_doc.py` | 3051 | 2026-11-03 10:15 | 18d24615a6 |
 | `modules/operations/trs/README.md` | 704 | 2026-10-31 06:02 | 119a796692 |
 | `modules/operations/trs/start_all.bat` | 418 | 2026-11-02 03:57 | 9797075325 |
@@ -512,6 +515,12 @@ Scanned 2026-11-03 16:34 - 19 files (databases, PDFs, zips excluded)
 | `modules/operations/trs/database/job_fields.json` | 3419 | 2026-10-31 06:02 | 8515df2bca |
 | `modules/operations/trs/database/schema.sql` | 2653 | 2026-10-31 06:02 | a7014e5fe2 |
 | `modules/operations/trs/database/postgres/01_create_trs.sql` | 7445 | 2026-11-03 15:46 | e591201027 |
+| `modules/operations/trs/database/trs_mpi/01_create_trs_mpi.sql` | 12690 | 2026-11-04 04:07 | e4625ad475 |
+| `modules/operations/trs/database/trs_mpi/02_load_mpi_data.sql` | 286841 | 2026-11-04 04:08 | 287ded73c6 |
+| `modules/operations/trs/database/trs_mpi/README.md` | 1561 | 2026-11-04 04:09 | 318baa2fba |
+| `modules/operations/trs/database/trs_mpi/TRS_Inventory__MPI_.xlsx` | 377929 | 2026-11-04 04:08 | 4cc73e429e |
+| `modules/operations/trs/database/trs_mpi/build_mpi_data.py` | 8444 | 2026-11-04 04:08 | 76e22eef85 |
+| `modules/operations/trs/database/trs_mpi/import_report.md` | 5734 | 2026-11-04 04:08 | 9adea0c199 |
 | `modules/operations/trs/delivery-ticket/QAF-002_template.xlsx` | 41986 | 2026-10-30 15:57 | 96e7af0093 |
 | `modules/operations/trs/delivery-ticket/README.md` | 1563 | 2026-10-30 15:59 | 9731622c81 |
 | `modules/operations/trs/delivery-ticket/fill_template.py` | 3857 | 2026-10-30 15:57 | f94c61851b |
