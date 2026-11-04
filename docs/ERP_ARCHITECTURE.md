@@ -2,7 +2,7 @@
 
 Draft v1 · Roman Urdu + English technical terms · Prepared with Claude
 
-Last updated: 2026-11-04 09:34
+Last updated: 2026-11-04 09:36
 
 > Yeh document aap ki requirements (40+ concurrent users, internal + vendors, alag alag databases, internet outage mein kaam, AI agents) ko saamne rakh kar likha gaya hai. Jahan mujhe andaza lagana pada wahan **[ASSUMPTION]** likha hai, aur aakhir mein "Open questions" ki list hai.
 
@@ -379,17 +379,9 @@ Har bare step par Claude updated md deta hai: usay download karke `docs\` mein p
 ## 18. RESUME POINT (yahan se shuru karein)
 
 <!-- RESUME:START -->
-**Updated 2026-11-02**
+**Updated 2026-11-04 09:36**
 
-**Abhi:** Architecture approve hua, user ne kaha "start krty hain". Phase 0 shuru.
-
-**Agla kaam - Phase 0, Step 1: Development environment**
-1. Check: `node --version`, `git --version`, `psql --version`.
-2. Jo na ho install karein: Node.js LTS (nodejs.org), Git (git-scm.com), PostgreSQL 16 (postgresql.org, local dev ke liye; Docker deployment ke waqt).
-3. `C:\ERP\wellserve-erp` mein `git init`, `.gitignore`, pehla commit.
-4. Phir: monorepo skeleton (web app + api + document-worker), core schema (users, roles, vendors, audit).
-
-**Zer-e-ghaur sawal:** TRS ke "3 databases" ka matlab (section 15), TRS auth ki roles confirm.
+Phase 0: dev environment + Git tayyar. Databases: trs (jobs) aur trs_mpi (inventory, MPI, registers, inspection+agent hooks) PostgreSQL mein bane, kisi se linked nahi. Agla kaam user batayega: DN ko inventory se jodna ya inspection vendor portal.
 <!-- RESUME:END -->
 
 ---
