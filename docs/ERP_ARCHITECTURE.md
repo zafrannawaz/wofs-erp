@@ -2,7 +2,7 @@
 
 Draft v1 · Roman Urdu + English technical terms · Prepared with Claude
 
-Last updated: 2026-11-04 09:36
+Last updated: 2026-11-04 16:37
 
 > Yeh document aap ki requirements (40+ concurrent users, internal + vendors, alag alag databases, internet outage mein kaam, AI agents) ko saamne rakh kar likha gaya hai. Jahan mujhe andaza lagana pada wahan **[ASSUMPTION]** likha hai, aur aakhir mein "Open questions" ki list hai.
 
@@ -327,13 +327,17 @@ Phase 0 sab ka bunyad hai. Isay jaldi na kiya to baad mein har module mein dobar
 | TPT QAF-034 (docx): web form (10 rows, max 29) + official PDF (trips 6+ extra pages) | Mukammal |
 | Architecture document (yeh file) | v1 |
 | DN -> TPT auto-fill, Transporter login portal, Job screen, Excel import | Baqi (user step by step batayega) |
-| Dev environment (Node, Git, PostgreSQL) + repo skeleton | **Agla kaam, Phase 0 Step 1** |
+| Dev environment (Node, Git, PostgreSQL) + repo skeleton | Mukammal (Phase 0 Step 1) |
+| DN <- inventory (`trs_mpi`): Serial No likhne par Description auto (sirf parhna) | Mukammal, user ne test kiya: API link ho gaya |
+| DN: auto Job No / Del No, Excel jaisi keys, Description edit (✎) | Mukammal (user ne test kiya) |
+| DN: Save (inventory `stock_movements`) + Download PDF/Excel + Saved DNs / TRS Jobs viewer pages | Mukammal (user ne test kiya) |
+| DN -> TRS `jobs` (database `trs`): job_no, customer, rig, well, power unit/tong/fms/spider/jam, date of delivery | Mukammal (user ne test kiya) |
 
 ### Jo rules hamesha follow karne hain (naya Claude pehle yeh parhe)
 1. User **Roman Urdu** mein likhta hai. Jawab Roman Urdu mein, chhote, **step by step**, exact commands ke saath (Windows PowerShell, VS Code).
 2. Saare formats **QA-controlled** hain: web form original ke measurements par, **official print = original template mein sirf data bhar kar PDF**. Browser print sirf andaza.
-3. **Kuch bhi link na karein** jab tak user khud step by step na bataye. Abhi koi tables/modules linked nahi.
-4. DN: **Del No khud type hota hai** (department code ke saath, jaise `11-26/0001`); Job No, Date, Contact editable; **Protectors khula (formula nahi)**; **Time khula (handwritten)**; neeche DATE = upar wali Date (auto); purane sample naam (Bilal, Adeel, NGR-422) pehle se bhare na hon.
+3. **Kuch bhi link na karein** jab tak user khud step by step na bataye. Ab tak sirf yeh linked hai (user ke kehne par): **(a) DN -> `trs_mpi` inventory: serial se Description (parhna), aur Save par `stock_movements` mein 'issue' lines (sirf wohi tools jo inventory se chune gaye); `equipment.status` nahi badalta. (b) DN -> `trs.jobs`: Save par job row banti/update hoti hai, sirf in fields ke liye: job_no, customer, rig_name, well_no, power_unit_no, tong_no, fms_no, spider_no, jam_no, date_of_delivery.** Baqi kuch linked nahi (ERAT DN #, return date, wagaira).
+4. DN: **Job No aur Del No ab auto** (Job `11-26/0001` = 11 TRS code, 26 saal, 0001 running; Del No `11-26/0001-1`, usi job ke agle DN par `-2`, `-3`; dono editable rahte hain); Date, Contact editable; **Protectors khula (formula nahi)**; **Time khula (handwritten)**; neeche DATE = upar wali Date (auto); purane sample naam (Bilal, Adeel, NGR-422) pehle se bhare na hon.
 5. Form ke upar bar mein QAF code na dikhe; "QAF-xxx Issue" sirf **print footer** mein.
 6. TPT mein **kam az kam 10 trip rows** (max 29).
 7. Kisi cheez ka **andaza lagana pade to [ASSUMPTION] likhein** aur puchein; jo cheez verify nahi ki (rates, regions) usay verify-nahi-kiya batayein.
@@ -379,9 +383,21 @@ Har bare step par Claude updated md deta hai: usay download karke `docs\` mein p
 ## 18. RESUME POINT (yahan se shuru karein)
 
 <!-- RESUME:START -->
-**Updated 2026-11-04 09:36**
+**Updated 2026-11-04 11:35**
 
-Phase 0: dev environment + Git tayyar. Databases: trs (jobs) aur trs_mpi (inventory, MPI, registers, inspection+agent hooks) PostgreSQL mein bane, kisi se linked nahi. Agla kaam user batayega: DN ko inventory se jodna ya inspection vendor portal.
+DN (port 8000, `start_dn.ps1` se chalayen) ab do databases se juda hai aur user ne test kar ke OK kiya:
+- `trs_mpi` inventory: serial se Description (`keyword`), Save par `stock_movements` mein tools.
+- `trs.jobs`: Save par job row (job_no, customer, rig_name, well_no, power_unit_no, tong_no, fms_no, spider_no, jam_no, date_of_delivery).
+Auto Job No / Del No (`dn_numbers.json`), Excel jaisi keys, Description edit (✎), Download PDF/Excel, `/saved` aur `/jobs` viewer pages.
+
+**Baqi / agla kaam (user se puchna):**
+1. Equipment pehchan (Tong/Spider/Power Unit/FMS/Jam) sirf Description ke naam se hoti hai; test mein kuch ghalat nikle to `classify` theek karna.
+2. Duplicate serials (`HT 50` ek hi category mein 7 baar, `88208` D.P.A.O dono tabs mein): sawal baqi, user ne 'abhi chor do' kaha tha.
+3. `dn_numbers.json` ka start number: agar `trs.jobs` mein 2026 ke job pehle se hain to `last_job` set karna; file ka backup rakhna. DN ke job numbers `jobs` table se check nahi hote.
+4. `start_all.bat` DN server ko `PGPASSWORD` ke baghair chalata hai: `start_dn.ps1` se jorna.
+5. Save abhi `equipment.status` nahi badalta (available/issued): user chahe to batayega.
+6. Jobs table ke baqi columns (ERAT DN #, return date, etc.) abhi DN se linked nahi.
+Uske baad user batayega: inspection vendor portal, ya agla link.
 <!-- RESUME:END -->
 
 ---
@@ -399,6 +415,11 @@ Phase 0: dev environment + Git tayyar. Databases: trs (jobs) aur trs_mpi (invent
 - 2026-11-03 16:34 · TRS PostgreSQL database trs bana: table jobs (49 columns), kisi se linked nahi
 - 2026-11-03 16:41 · Step 1 mukammal: Node, Git, PostgreSQL ready; project Git mein; pehla commit
 - 2026-11-04 09:34 · TRS MPI database trs_mpi bana: 32 categories, 1285 items, 4 calibration registers, inspection+agent hooks, kuch linked nahi
+- 2026-11-04 09:37 · Step 1 mukammal: Node, Git, PostgreSQL ready; project Git mein; pehla commit
+- 2026-11-04 09:28 · DN <- inventory: server.py mein `/api/serial` (trs_mpi, read-only, psycopg); Serial No se Description auto; ek se zyada match par list; NN/? ignore.
+- 2026-11-04 09:28 · DN: Excel jaisi keys, Description edit (✎), auto Job No/Del No (`dn_numbers.json`, `/api/numbers`), New Job No. / Next DN (same job) buttons; `start_dn.ps1` launcher. Browser mein test hua.
+- 2026-11-04 11:35 · DN: Description ab `keyword` se; Save (`stock_movements`), Download PDF/Excel, Saved DNs aur TRS Jobs viewer pages. Test hua.
+- 2026-11-04 11:35 · DN -> `trs.jobs` link (job_no, customer, rig_name, well_no, power_unit_no, tong_no, fms_no, spider_no, jam_no, date_of_delivery), Save result box. User ne test kar ke OK kiya.
 <!-- LOG:END -->
 
 ---
@@ -421,6 +442,19 @@ Zaroori: Python 3.9+ (3.12/3.13 behtar), `pip install lxml`, LibreOffice (`$env:
 `C1` Del No · `C5` Job No · `C7` Date (Excel serial) · `C9` Contact · `I5` Client · `I7` Rig · `I9` Well · `L5` Client Ref · `L7` Transport · `L9` Raised By ·
 items rows 13-29: A Item, B Qty, C Serial, D Description (D:J merged), K Protectors, L Comments (L:M merged) · `C37` Checked by · `L36` Received by · `L37` Vehicle No · `C40` `=C7` (auto) ·
 `K13` formula (`=B13*2`) hataya, `calcChain.xml` hataya. Time (`L39:M40`) khali.
+
+### DN extras (inventory link, numbering, keys)
+- `server.py`: `GET /api/serial?q=` (serial -> category/description, `trs_mpi`, **read-only**, exact match, `NN`/`?` ignore, identical rows ek hi baar), `GET /api/numbers?job=` (preview), `POST /print` ke kamyab hone par numbers `dn_numbers.json` mein save.
+- Database login: `PGPASSWORD` environment variable (file mein nahi). DSN badalna ho to `ERP_MPI_DSN`. Driver: `pip install "psycopg[binary]"`. Launcher: `start_dn.ps1`.
+- Description = `equipment_description` + `size` [ASSUMPTION]. Aap ka badla hua text tab tak safe hai jab tak doosra serial na likhein.
+- `dn_numbers.json`: `{"last_job": {"11-26": N}, "dn_count": {"11-26/0001": k}}`. Job code 11 `JOB_CODE` mein.
+- Failure par browser mein `/api/serial` ka `reason` dikhta hai (sirf isi PC par).
+- **Description ab `keyword` column se aati hai** (khali ho to `equipment_description` + size).
+- **Save** (`POST /save`): (1) `stock_movements` mein har inventory-tool ki 'issue' line (`source='dn'`, `reference_no` = Del No; wohi Del No dobara save ho to purani lines replace); (2) `trs.jobs` mein row add/update (`save_job`). Do alag databases hain, is liye ek fail ho to doosra roll back nahi hota; form mein bada result box (hara/lal) dikhata hai. `trs.jobs` update par khali values purana data nahi mitati; `date_of_delivery` job ke **pehle DN** ki date rehti hai.
+- **Equipment pehchan** (`classify`, sirf DN ki Description se): `jam` -> jam_no; `fms` / flush mounted spider -> fms_no; `spider` -> spider_no; `power unit` / `hpu` / `power pack` -> power_unit_no; `tong` (power tong bhi) -> tong_no. Value = us row ka **Serial No** (kai hon to comma se). Parts (`dies`, `segment`, `insert`, `jaw`, `pad`, `cassette`, `grip`) kisi column mein nahi jate [ASSUMPTION].
+- **Download ▾**: `POST /print` (PDF) aur `POST /xlsx` (bhara hua QAF-002 Excel); file ka naam `DN_11-26-0001-1.pdf/xlsx`. Dono kamyab hone par Job/Del No ka number save hota hai.
+- **Viewer pages (sirf parhna):** `GET /saved` (DN se save hui inventory lines), `GET /jobs` (`trs.jobs`, asli Excel headings ke saath). `ERP_TRS_DSN` se `trs` database ka DSN badal sakte hain (default `host=localhost dbname=trs user=postgres`).
+- DN bar ke buttons: Save, Saved DNs, TRS Jobs, New Job No., Next DN (same job), Clear form, Browser preview, Print (official PDF), Download.
 
 ### TPT (QAF-034) table map (document.xml, pehla table)
 Rows 0-4: cell[1]=Client, Client Contact, Instruction Ref, RIG, Well; cell[4]=Date, Request No, Job No, Transporter, Vendor Contact.
@@ -495,7 +529,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 ### File manifest (auto: `python docs\erp_doc.py manifest`)
 
 <!-- MANIFEST:START -->
-Scanned 2026-11-04 09:34 - 26 files (databases, PDFs, zips excluded)
+Scanned 2026-11-04 16:37 - 28 files (databases, PDFs, zips excluded)
 
 | File | Bytes | Modified | SHA256 |
 |---|---|---|---|
@@ -515,10 +549,12 @@ Scanned 2026-11-04 09:34 - 26 files (databases, PDFs, zips excluded)
 | `modules/operations/trs/database/trs_mpi/import_report.md` | 5734 | 2026-11-04 04:08 | 9adea0c199 |
 | `modules/operations/trs/delivery-ticket/QAF-002_template.xlsx` | 41986 | 2026-10-30 15:57 | 96e7af0093 |
 | `modules/operations/trs/delivery-ticket/README.md` | 1563 | 2026-10-30 15:59 | 9731622c81 |
+| `modules/operations/trs/delivery-ticket/dn_numbers.json` | 166 | 2026-11-04 16:33 | 147a77406d |
 | `modules/operations/trs/delivery-ticket/fill_template.py` | 3857 | 2026-10-30 15:57 | f94c61851b |
-| `modules/operations/trs/delivery-ticket/index.html` | 57033 | 2026-10-31 10:31 | 756687e6d3 |
+| `modules/operations/trs/delivery-ticket/index.html` | 71584 | 2026-11-04 16:16 | ff936fe588 |
 | `modules/operations/trs/delivery-ticket/sample.json` | 540 | 2026-10-30 15:57 | 8297c36e30 |
-| `modules/operations/trs/delivery-ticket/server.py` | 2030 | 2026-10-30 15:59 | 949458d8cf |
+| `modules/operations/trs/delivery-ticket/server.py` | 21734 | 2026-11-04 16:15 | deb7c64790 |
+| `modules/operations/trs/delivery-ticket/start_dn.ps1` | 718 | 2026-11-04 14:19 | ee24ecbd66 |
 | `modules/operations/trs/tpt-job-order/QAF-034_template.docx` | 44680 | 2026-10-31 06:39 | f300b0778b |
 | `modules/operations/trs/tpt-job-order/README.md` | 1992 | 2026-11-02 03:57 | 62cd8eaf2a |
 | `modules/operations/trs/tpt-job-order/fill_tpt.py` | 5094 | 2026-11-02 03:56 | d6cc034241 |
@@ -537,12 +573,18 @@ Scanned 2026-11-04 09:34 - 26 files (databases, PDFs, zips excluded)
 - Project ko OneDrive Desktop ki jagah `C:\ERP` mein rakhein.
 - DN ka folder kabhi `trs1\delivery-ticket` mein tha; ab sab `trs\` ke andar rakhna hai (`start_all.bat` isi par chalta hai).
 - User ka Downloads folder `C:\Users\ikhan\Downloads`; Claude ki files kabhi `files.zip` ke andar aati hain.
+- `erp_doc.py` hamesha project folder se chalayein: `cd C:\ERP\wellserve-erp` phir `python docs\erp_doc.py ...` (`C:\ERP` se chalane par file nahi milti).
+- DN mein `inventory unavailable`: `PGPASSWORD` server wale **usi terminal** mein set hona chahiye (single quotes mein); purana server port 8000 par chal raha ho to pehle band karein (`Get-NetTCPConnection -LocalPort 8000`). `PGPASSWORD` mein purani/nakli value reh jaye to `Remove-Item Env:PGPASSWORD`. `start_dn.ps1` yeh sab sambhalta hai.
+- Browser mein nayi `index.html` ke liye Ctrl+F5.
+- `server.py` badalne ke baad server **dobara start** karna parta hai (purana band: `Get-NetTCPConnection -LocalPort 8000 | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`). Save ke result box mein 'This server.py is OLD' aaye to yehi masla hai.
+- Save par inventory mein kuch na jaye to: tools haath se likhe hon (serial likh kar list se na chune hon). Result box wajah batata hai.
+- pgAdmin ki window na khule to `Get-Process pgAdmin4 | Stop-Process -Force` aur Start menu se kholein; ya `http://localhost:8000/saved` aur `/jobs` use karein.
 
 ---
 
 ## 22. Open questions
 
-Section 15 dekhein. Sab se pehla: TRS ke "3 databases" ka matlab.
+Section 15 dekhein. Sab se pehla: TRS ke "3 databases" ka matlab. Aur: DN ke duplicate serials ka hal, Description mein size chahiye ya nahi, `dn_numbers.json` ka starting number.
 
 ---
 *Is document ko har step par update karte rahein (`erp_doc.py`). Naya Claude isi se shuru karega.*
