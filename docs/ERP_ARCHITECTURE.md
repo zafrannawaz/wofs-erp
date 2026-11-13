@@ -2,7 +2,7 @@
 
 Draft v1 · Roman Urdu + English technical terms · Prepared with Claude
 
-Last updated: 2026-11-13 10:33
+Last updated: 2026-11-13 10:56
 
 > Yeh document aap ki requirements (40+ concurrent users, internal + vendors, alag alag databases, internet outage mein kaam, AI agents) ko saamne rakh kar likha gaya hai. Jahan mujhe andaza lagana pada wahan **[ASSUMPTION]** likha hai, aur aakhir mein "Open questions" ki list hai.
 
@@ -426,6 +426,7 @@ Uske baad user batayega: inspection vendor portal, ya agla link.
 - 2026-11-11 17:09 · DN: keys, description edit, auto job/del number
 - 2026-11-12 14:53 · DN: keys, description edit, auto job/del number
 - 2026-11-13 10:33 · DN: keys, description edit, auto job/del number
+- 2026-11-13 10:56 · DN: keys, description edit, auto job/del number
 <!-- LOG:END -->
 
 ---
@@ -535,7 +536,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 ### File manifest (auto: `python docs\erp_doc.py manifest`)
 
 <!-- MANIFEST:START -->
-Scanned 2026-11-13 10:33 - 38 files (databases, PDFs, zips excluded)
+Scanned 2026-11-13 10:56 - 38 files (databases, PDFs, zips excluded)
 
 | File | Bytes | Modified | SHA256 |
 |---|---|---|---|
