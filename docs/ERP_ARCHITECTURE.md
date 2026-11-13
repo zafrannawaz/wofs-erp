@@ -2,7 +2,7 @@
 
 Draft v1 · Roman Urdu + English technical terms · Prepared with Claude
 
-Last updated: 2026-11-04 16:48
+Last updated: 2026-11-13 10:33
 
 > Yeh document aap ki requirements (40+ concurrent users, internal + vendors, alag alag databases, internet outage mein kaam, AI agents) ko saamne rakh kar likha gaya hai. Jahan mujhe andaza lagana pada wahan **[ASSUMPTION]** likha hai, aur aakhir mein "Open questions" ki list hai.
 
@@ -421,6 +421,11 @@ Uske baad user batayega: inspection vendor portal, ya agla link.
 - 2026-11-04 11:35 · DN: Description ab `keyword` se; Save (`stock_movements`), Download PDF/Excel, Saved DNs aur TRS Jobs viewer pages. Test hua.
 - 2026-11-04 11:35 · DN -> `trs.jobs` link (job_no, customer, rig_name, well_no, power_unit_no, tong_no, fms_no, spider_no, jam_no, date_of_delivery), Save result box. User ne test kar ke OK kiya.
 - 2026-11-04 16:48 · DN: keys, description edit, auto job/del number
+- 2026-11-10 13:14 · DN: keys, description edit, auto job/del number
+- 2026-11-11 17:08 · DN: keys, description edit, auto job/del number
+- 2026-11-11 17:09 · DN: keys, description edit, auto job/del number
+- 2026-11-12 14:53 · DN: keys, description edit, auto job/del number
+- 2026-11-13 10:33 · DN: keys, description edit, auto job/del number
 <!-- LOG:END -->
 
 ---
@@ -530,7 +535,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 ### File manifest (auto: `python docs\erp_doc.py manifest`)
 
 <!-- MANIFEST:START -->
-Scanned 2026-11-04 16:48 - 28 files (databases, PDFs, zips excluded)
+Scanned 2026-11-13 10:33 - 38 files (databases, PDFs, zips excluded)
 
 | File | Bytes | Modified | SHA256 |
 |---|---|---|---|
@@ -550,18 +555,28 @@ Scanned 2026-11-04 16:48 - 28 files (databases, PDFs, zips excluded)
 | `modules/operations/trs/database/trs_mpi/import_report.md` | 5734 | 2026-11-04 04:08 | 9adea0c199 |
 | `modules/operations/trs/delivery-ticket/QAF-002_template.xlsx` | 41986 | 2026-10-30 15:57 | 96e7af0093 |
 | `modules/operations/trs/delivery-ticket/README.md` | 1563 | 2026-10-30 15:59 | 9731622c81 |
-| `modules/operations/trs/delivery-ticket/dn_numbers.json` | 166 | 2026-11-04 16:33 | 147a77406d |
+| `modules/operations/trs/delivery-ticket/dn_numbers.json` | 185 | 2026-11-11 16:11 | 34296b4ff5 |
 | `modules/operations/trs/delivery-ticket/fill_template.py` | 3857 | 2026-10-30 15:57 | f94c61851b |
-| `modules/operations/trs/delivery-ticket/index.html` | 73033 | 2026-11-04 16:45 | 7de9df3187 |
+| `modules/operations/trs/delivery-ticket/index.html` | 73034 | 2026-11-11 15:53 | 96419497a0 |
 | `modules/operations/trs/delivery-ticket/sample.json` | 540 | 2026-10-30 15:57 | 8297c36e30 |
-| `modules/operations/trs/delivery-ticket/server.py` | 27063 | 2026-11-04 16:45 | 5023c00665 |
+| `modules/operations/trs/delivery-ticket/server.py` | 47178 | 2026-11-11 16:07 | 5207760834 |
 | `modules/operations/trs/delivery-ticket/start_dn.ps1` | 718 | 2026-11-04 14:19 | ee24ecbd66 |
+| `modules/operations/trs/mpi-viewer/mpi_viewer.py` | 13173 | 2026-11-13 09:12 | df26bbc258 |
+| `modules/operations/trs/mpi-viewer/mpi_viewer.py.bak` | 12329 | 2026-11-12 10:17 | 813d00c78d |
+| `modules/operations/trs/mpi-viewer/start_mpi_viewer.ps1` | 364 | 2026-11-11 11:15 | 2b91da073c |
 | `modules/operations/trs/tpt-job-order/QAF-034_template.docx` | 44680 | 2026-10-31 06:39 | f300b0778b |
 | `modules/operations/trs/tpt-job-order/README.md` | 1992 | 2026-11-02 03:57 | 62cd8eaf2a |
 | `modules/operations/trs/tpt-job-order/fill_tpt.py` | 5094 | 2026-11-02 03:56 | d6cc034241 |
 | `modules/operations/trs/tpt-job-order/index.html` | 43459 | 2026-11-02 03:57 | 4110720724 |
 | `modules/operations/trs/tpt-job-order/sample.json` | 813 | 2026-10-31 06:39 | 387dddf1b6 |
 | `modules/operations/trs/tpt-job-order/server.py` | 1975 | 2026-10-31 06:39 | c9770af437 |
+| `modules/operations/trs/vendor-portal/inspection_items.py` | 20124 | 2026-11-13 10:06 | 72de050c78 |
+| `modules/operations/trs/vendor-portal/inspection_items.py.bak` | 20124 | 2026-11-13 10:06 | 72de050c78 |
+| `modules/operations/trs/vendor-portal/inspection_link.py` | 16258 | 2026-11-13 10:06 | 615160be1f |
+| `modules/operations/trs/vendor-portal/start_vendor.ps1` | 1158 | 2026-11-10 13:08 | a800fa1e67 |
+| `modules/operations/trs/vendor-portal/vendor_server.py` | 36102 | 2026-11-13 09:46 | 42e89c1998 |
+| `modules/operations/trs/vendor-portal/vendor_server.py.bak` | 33023 | 2026-11-10 12:24 | 25f0a6b182 |
+| `modules/operations/trs/vendor-portal/wrong_vendor_server_copy.py` | 27846 | 2026-11-11 15:54 | fe3f44fc8b |
 <!-- MANIFEST:END -->
 
 ---

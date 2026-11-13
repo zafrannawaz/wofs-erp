@@ -1,0 +1,381 @@
+"""Vendor Portal for inspection reports (Wellserve ERP / TRS).    http://localhost:8003
+Vendors (or office staff with their own login) upload inspection report PDFs - one or MANY at once. The system reads the TEXT of every page
+of every PDF itself and stores it; it never trusts what a vendor typed. Later the Delivery Ticket looks for the DN's serial numbers inside that
+text and builds the inspection-report PDF for the DN. Expired reports are kept RETENTION_MONTHS (2) after their expiry date and then deleted.
+
+Run:   powershell -ExecutionPolicy Bypass -File .\\start_vendor.ps1      (asks for the Postgres password)
+Users: python vendor_server.py adduser <username> "<Display name>"  |  passwd <username>  |  disable <username>  |  enable <username>  |  users  |  cleanup
+Needs: Python 3.9+,  pip install "psycopg[binary]" pypdf
+Database: trs_mpi (tables vendor_users, vendor_sessions, inspection_files, inspection_pages are created automatically). Files: ./storage (or ERP_REPORTS_DIR).
+"""
+import base64, calendar, datetime, getpass, hashlib, hmac, html, json, os, re, secrets, sys, threading, time
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, quote, urlparse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STORE = os.path.abspath(os.environ.get("ERP_REPORTS_DIR") or os.path.join(HERE, "storage"))
+PG_DSN = os.environ.get("ERP_MPI_DSN", "host=localhost dbname=trs_mpi user=postgres")
+PORT = int(os.environ.get("VENDOR_PORT", "8003"))
+RETENTION_MONTHS = 2          # an EXPIRED report is deleted this many months after its expiry date
+DEFAULT_VALID_DAYS = 180      # [ASSUMPTION] if "Valid until" is left empty: inspection date + 180 days (MPI default cycle in trs_mpi)
+MAX_UPLOAD = 250 * 1024 * 1024        # one upload (all files together)
+MAX_FILE = 60 * 1024 * 1024
+MAX_FILES = 40
+MAX_PAGES = 400
+MAX_TEXT = 30000              # characters of text kept per page
+SESSION_SECONDS = 8 * 3600
+PLACEHOLDERS = {"", "NN", "?", "NA", "N/A"}
+TYPES = [("MPI", "MPI"), ("LOAD_TEST", "Load test"), ("PRESSURE_TEST", "Pressure test"), ("MINOR_SERVICE", "Minor service"), ("MAJOR_SERVICE", "Major service")]
+DIALECT = "pg"                # tests switch this to "sqlite"
+
+# Company logo for the page header: put the picture as  logo.png  next to this file. It is read once at start-up; no file = no logo.
+LOGO = ""
+try:
+    with open(os.path.join(HERE, "logo.png"), "rb") as _f: LOGO = base64.b64encode(_f.read()).decode("ascii")
+except OSError:
+    pass
+
+# ------------------------------------------------------------------ database
+DDL_PG = [
+ """CREATE TABLE IF NOT EXISTS vendor_users (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, username TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL, active BOOLEAN NOT NULL DEFAULT true, created_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+ """CREATE TABLE IF NOT EXISTS vendor_sessions (token_hash TEXT PRIMARY KEY, vendor_id BIGINT NOT NULL REFERENCES vendor_users(id), expires_at BIGINT NOT NULL)""",
+ """CREATE TABLE IF NOT EXISTS inspection_files (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, vendor_id BIGINT NOT NULL REFERENCES vendor_users(id),
+    original_name TEXT, stored_path TEXT NOT NULL, sha256 TEXT NOT NULL, pages INTEGER NOT NULL, inspection_type TEXT NOT NULL, performed_on DATE NOT NULL,
+    expiry_date DATE NOT NULL, result TEXT NOT NULL DEFAULT 'PASS', summary TEXT, uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
+ """CREATE TABLE IF NOT EXISTS inspection_pages (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, file_id BIGINT NOT NULL REFERENCES inspection_files(id),
+    page_no INTEGER NOT NULL, text TEXT NOT NULL, text_key TEXT NOT NULL)""",
+ "CREATE INDEX IF NOT EXISTS idx_inspection_pages_file ON inspection_pages (file_id)",
+ "CREATE INDEX IF NOT EXISTS idx_inspection_files_expiry ON inspection_files (expiry_date)",
+]
+
+def to_sqlite(sql):
+    sql = sql.replace("BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT")
+    sql = sql.replace("TIMESTAMPTZ NOT NULL DEFAULT now()", "TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP").replace("BOOLEAN NOT NULL DEFAULT true", "INTEGER NOT NULL DEFAULT 1")
+    return sql.replace(" DATE ", " TEXT ").replace("BIGINT", "INTEGER")
+
+def connect():
+    import psycopg
+    return psycopg.connect(PG_DSN, connect_timeout=3)
+
+def init_db():
+    os.makedirs(os.path.join(STORE, "uploads"), exist_ok=True)
+    with connect() as conn:
+        for s in DDL_PG: conn.execute(to_sqlite(s) if DIALECT == "sqlite" else s)
+
+# ------------------------------------------------------------------ helpers
+def e(v): return html.escape("" if v is None else str(v))
+def skey(s): return re.sub(r"[^A-Z0-9]", "", str(s or "").upper())
+def d2s(v): return str(v)[:10] if v is not None else ""
+def today(): return datetime.date.today()
+def add_months(d, n):
+    y, m = divmod(d.year * 12 + d.month - 1 + n, 12); m += 1
+    return datetime.date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
+def parse_date(s):
+    try: return datetime.date.fromisoformat((s or "").strip())
+    except ValueError: return None
+def delete_file(rel):
+    try:
+        p = os.path.abspath(os.path.join(STORE, rel))
+        if p.startswith(STORE + os.sep) and os.path.isfile(p): os.remove(p)
+    except OSError as ex: print("could not delete", rel, ex, file=sys.stderr)
+
+def hash_pw(pw, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    return "pbkdf2$200000$%s$%s" % (salt.hex(), hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), salt, 200000).hex())
+def check_pw(pw, stored):
+    try:
+        _, it, salt, h = stored.split("$")
+        return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), bytes.fromhex(salt), int(it)).hex(), h)
+    except Exception: return False
+
+# ------------------------------------------------------------------ reading serial numbers out of text
+_KNOWN = {"t": 0, "pats": []}
+def known_patterns():
+    if _KNOWN["pats"] and time.time() - _KNOWN["t"] < 300: return _KNOWN["pats"]
+    with connect() as conn: rows = conn.execute("SELECT DISTINCT asset_number FROM equipment WHERE asset_number IS NOT NULL").fetchall()
+    pats, seen = [], set()
+    for (a,) in rows:
+        a = str(a).strip(); k = skey(a)
+        if a.upper() in PLACEHOLDERS or len(k) < 3 or k in seen: continue
+        seen.add(k); chunks = re.findall(r"[A-Za-z0-9]+", a)
+        pats.append((a, re.compile(r"(?<![A-Z0-9])" + r"[\s\-_/.]*".join(re.escape(c.upper()) for c in chunks) + r"(?![A-Z0-9])")))
+    _KNOWN.update(t=time.time(), pats=pats); return pats
+
+def find_serials(text, pats=None):
+    """Inventory serial numbers found in a text, in order of appearance. A match inside a longer match (88208 inside 88208-1) is dropped."""
+    up = (text or "").upper(); hits = []
+    for a, pat in (pats if pats is not None else known_patterns()):
+        for m in pat.finditer(up): hits.append((m.start(), m.end(), a))
+    keep = [h for h in hits if not any(o is not h and o[0] <= h[0] and h[1] <= o[1] and (o[1] - o[0]) > (h[1] - h[0]) for o in hits)]
+    out = []
+    for s, _, a in sorted(keep):
+        if a not in out: out.append(a)
+    return out
+
+def read_pdf_text(path):
+    from pypdf import PdfReader
+    r = PdfReader(path)
+    if r.is_encrypted: raise ValueError("password protected PDF")
+    if len(r.pages) > MAX_PAGES: raise ValueError("more than %d pages" % MAX_PAGES)
+    out = []
+    for p in r.pages:
+        try: t = p.extract_text() or ""
+        except Exception: t = ""
+        out.append(t)
+    return out
+
+def summarize(texts):
+    """Tools (serial numbers) found in the pages, for the vendor to see. Nothing here decides which report belongs to which DN."""
+    pats = known_patterns(); tools, no_serial, no_text = [], 0, 0
+    for t in texts:
+        if not t.strip(): no_text += 1
+        s = find_serials(t, pats)
+        if not s: no_serial += 1
+        for a in s:
+            if a not in tools: tools.append(a)
+    return {"tools": tools, "no_serial_pages": no_serial, "no_text_pages": no_text}
+
+# ------------------------------------------------------------------ retention
+def cleanup(now=None):
+    """Delete reports that expired more than RETENTION_MONTHS ago (PDF file + text + row) and old sessions."""
+    cutoff = add_months(now or today(), -RETENTION_MONTHS).isoformat(); n = 0
+    with connect() as conn:
+        for _id, path in conn.execute("SELECT id, stored_path FROM inspection_files WHERE expiry_date < %s", (cutoff,)).fetchall():
+            delete_file(path); conn.execute("DELETE FROM inspection_pages WHERE file_id = %s", (_id,)); conn.execute("DELETE FROM inspection_files WHERE id = %s", (_id,)); n += 1
+        conn.execute("DELETE FROM vendor_sessions WHERE expires_at < %s", (int(time.time()),))
+    return {"files": n}
+
+def cleanup_loop():
+    while True:
+        try:
+            r = cleanup()
+            if r["files"]: print("cleanup: deleted %d expired report file(s)" % r["files"])
+        except Exception as ex: print("cleanup failed:", ex, file=sys.stderr)
+        time.sleep(6 * 3600)
+
+# ------------------------------------------------------------------ multipart (the cgi module is gone in new Python versions)
+def parse_multipart(body, ctype):
+    m = re.search(r'boundary=(?:"([^"]+)"|([^;]+))', ctype or "")
+    if not m: return {}, []
+    b = ("--" + (m.group(1) or m.group(2)).strip()).encode(); fields, files = {}, []
+    for part in body.split(b)[1:]:
+        if part.startswith(b"--"): break
+        part = part[2:] if part.startswith(b"\r\n") else part
+        head, _, data = part.partition(b"\r\n\r\n"); data = data[:-2] if data.endswith(b"\r\n") else data
+        h = head.decode("utf-8", "replace"); nm = re.search(r'name="([^"]*)"', h); fn = re.search(r'filename="([^"]*)"', h)
+        if not nm: continue
+        if fn:
+            if fn.group(1) or data: files.append({"field": nm.group(1), "filename": fn.group(1), "data": data})
+        else: fields[nm.group(1)] = data.decode("utf-8", "replace")
+    return fields, files
+
+def process_pdf(user, name, data, typ, perf, exp, res):
+    """-> (status, message, summary). Reads every page of the PDF, stores the file and its text."""
+    if not data.startswith(b"%PDF"): return ("error", "not a PDF file", None)
+    if len(data) > MAX_FILE: return ("error", "file is bigger than %d MB" % (MAX_FILE // 1048576), None)
+    sha = hashlib.sha256(data).hexdigest()
+    with connect() as conn:
+        dup = conn.execute("SELECT id, uploaded_at FROM inspection_files WHERE sha256 = %s", (sha,)).fetchone()
+    if dup: return ("skipped", "already uploaded on %s (same file)" % d2s(dup[1]), None)
+    rel = "uploads/%s.pdf" % secrets.token_hex(12); path = os.path.join(STORE, rel)
+    with open(path, "wb") as fh: fh.write(data)
+    try: texts = read_pdf_text(path)
+    except Exception as ex:
+        delete_file(rel); return ("error", "could not read this PDF (%s)" % ex, None)
+    summ = summarize(texts)
+    with connect() as conn:
+        fid = conn.execute("INSERT INTO inspection_files (vendor_id, original_name, stored_path, sha256, pages, inspection_type, performed_on, expiry_date, result, summary) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+                           (user["id"], os.path.basename(name)[:200], rel, sha, len(texts), typ, perf.isoformat(), exp.isoformat(), res, json.dumps(summ))).fetchone()[0]
+        for i, t in enumerate(texts, 1):
+            t = t[:MAX_TEXT]; conn.execute("INSERT INTO inspection_pages (file_id, page_no, text, text_key) VALUES (%s,%s,%s,%s)", (fid, i, t, skey(t)))
+    return ("ok", "%d page(s)" % len(texts), summ)
+
+# ------------------------------------------------------------------ pages
+CSS = """:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;font:15px/1.5 Arial,Helvetica,sans-serif;background:#f2f4f7;color:#111}
+header{background:#fff;border-bottom:3px solid #0b5cad;padding:10px 20px;display:flex;align-items:center;gap:16px}header img{height:38px}
+header h1{font-size:18px;margin:0 auto 0 0}header form{margin:0}main{max-width:1150px;margin:20px auto;padding:0 16px}
+.card{background:#fff;border:1px solid #d5d9e0;border-radius:8px;padding:18px 20px;margin-bottom:18px}h2{margin:0 0 12px;font-size:17px}
+label{display:block;font-weight:700;margin:10px 0 3px;font-size:13px}input[type=text],input[type=password],input[type=date],select,input[type=file]{width:100%;max-width:420px;padding:8px;border:1px solid #9aa3af;border-radius:5px;font:inherit;background:#fff}
+button,.btn{display:inline-block;padding:8px 18px;border:1px solid #0b5cad;background:#0b5cad;color:#fff;border-radius:5px;font:inherit;cursor:pointer;text-decoration:none}
+button.sec,.btn.sec{background:#fff;color:#0b5cad}button.red{background:#fff;color:#b00020;border-color:#b00020}table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #cfd4dc;padding:6px 9px;text-align:left;vertical-align:top;font-size:14px}th{background:#eef1f5}.ok{color:#116611;font-weight:700}.warn{color:#b26a00;font-weight:700}.bad{color:#b00020;font-weight:700}
+.msg{padding:10px 14px;border-radius:6px;margin-bottom:14px}.msg.e{background:#fdecea;border:1px solid #b00020}.msg.g{background:#e8f5e9;border:1px solid #2e7d32}small,.hint{color:#555;font-size:12.5px}.row2{display:flex;gap:18px;flex-wrap:wrap}"""
+def layout(title, body, user=None):
+    out = ("<form method='post' action='/logout'><span style='margin-right:10px'>%s</span><button class='sec'>Log out</button></form>" % e(user["display_name"])) if user else ""
+    img = ("<img src='data:image/png;base64,%s' alt=''>" % LOGO) if LOGO else ""
+    return ("<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>%s</title><style>%s</style></head><body>"
+            "<header>%s<h1>Wellserve Vendor Portal &mdash; Inspection Reports</h1>%s</header><main>%s</main></body></html>" % (e(title), CSS, img, out, body)).encode("utf-8")
+
+def login_page(msg=""):
+    m = ("<div class='msg e'>%s</div>" % e(msg)) if msg else ""
+    return layout("Vendor login", """<div class='card' style='max-width:420px;margin:40px auto'><h2>Login</h2>%s<form method='post' action='/login'>
+<label>Username</label><input type='text' name='username' autocomplete='username' autofocus required><label>Password</label><input type='password' name='password' autocomplete='current-password' required>
+<p><button>Log in</button></p></form></div>""" % m)
+
+def status_of(expiry, t=None):
+    t = t or today(); ex = parse_date(d2s(expiry))
+    if ex is None: return ("-", "")
+    if ex >= t: return ("Valid until %s" % ex.isoformat(), "ok")
+    return ("Expired %s &mdash; auto-deletes %s" % (ex.isoformat(), add_months(ex, RETENTION_MONTHS).isoformat()), "bad")
+
+def tools_text(summary):
+    try: s = json.loads(summary or "{}")
+    except ValueError: s = {}
+    tools = s.get("tools") or []; txt = ", ".join(tools[:10]) + (" +%d more" % (len(tools) - 10) if len(tools) > 10 else "")
+    extra = []
+    if s.get("no_text_pages"): extra.append("%d page(s) have no readable text (scanned)" % s["no_text_pages"])
+    return (e(txt) if txt else "<span class='warn'>no tool serial number found</span>") + ("<br><small>%s</small>" % e("; ".join(extra)) if extra else "")
+
+def dashboard_page(user, conn, msg="", kind="g"):
+    m = ("<div class='msg %s'>%s</div>" % (kind, e(msg))) if msg else ""
+    opts = "".join("<option value='%s'>%s</option>" % (k, v) for k, v in TYPES)
+    up = """<div class='card'><h2>Upload inspection reports (PDF)</h2><form method='post' action='/upload' enctype='multipart/form-data'><div class='row2'>
+<div><label>Report type</label><select name='type'>%s</select></div><div><label>Inspection date</label><input type='date' name='performed_on' value='%s' required></div>
+<div><label>Valid until (expiry)</label><input type='date' name='expiry_date'><div class='hint'>Leave empty = inspection date + %d days</div></div>
+<div><label>Result</label><select name='result'><option>PASS</option><option>FAIL</option></select></div></div>
+<label>PDF files &mdash; you can select many at once (up to %d files)</label><input type='file' name='file' accept='application/pdf,.pdf' multiple required>
+<p class='hint'>The same type, date, expiry and result are applied to all files of this upload. The system reads the serial numbers from inside the PDFs itself; you do not need to type any serial number.</p><p><button>Upload</button></p></form></div>""" % (opts, today().isoformat(), DEFAULT_VALID_DAYS, MAX_FILES)
+    rows = conn.execute("SELECT id, original_name, inspection_type, performed_on, expiry_date, result, pages, summary FROM inspection_files WHERE vendor_id = %s ORDER BY id DESC LIMIT 500", (user["id"],)).fetchall()
+    tr = ""
+    for _id, nm, typ, perf, exp, res, pg, summ in rows:
+        st, cls = status_of(exp)
+        tr += ("<tr><td>%s<br><small>%s page(s) &middot; %s &middot; inspected %s &middot; %s</small></td><td>%s</td><td class='%s'>%s</td><td><a href='/file?id=%s' target='_blank'>View PDF</a></td>"
+               "<td><form method='post' action='/delete' onsubmit=\"return confirm('Delete this file and its reports?')\"><input type='hidden' name='id' value='%s'><button class='red'>Delete</button></form></td></tr>"
+               % (e(nm), pg, e(typ), e(d2s(perf)), e(res), tools_text(summ), cls, st, _id, _id))
+    lst = ("<table><tr><th>File</th><th>Tools found inside</th><th>Status</th><th></th><th></th></tr>%s</table>" % tr) if tr else "<p>No reports uploaded yet.</p>"
+    note = "<p class='hint'>Expired reports stay here for %d months after their expiry date and are then deleted automatically.</p>" % RETENTION_MONTHS
+    return layout("My reports", m + up + "<div class='card'><h2>My uploaded files</h2>" + lst + note + "</div>", user)
+
+def result_page(user, results):
+    tr = ""
+    for name, st, msg, summ in results:
+        cls = {"ok": "ok", "skipped": "warn", "error": "bad"}[st]
+        tr += "<tr><td>%s</td><td class='%s'>%s</td><td>%s</td><td>%s</td></tr>" % (e(name), cls, {"ok": "Saved", "skipped": "Skipped", "error": "Not saved"}[st], e(msg), tools_text(json.dumps(summ)) if summ else "")
+    n_ok = sum(1 for r in results if r[1] == "ok")
+    return layout("Upload result", "<div class='card'><h2>Upload result: %d of %d file(s) saved</h2><table><tr><th>File</th><th>Status</th><th>Details</th><th>Tools found inside</th></tr>%s</table>"
+                  "<p><a class='btn' href='/'>Back</a></p></div>" % (n_ok, len(results), tr), user)
+
+# ------------------------------------------------------------------ HTTP
+FAILS = {}
+class H(BaseHTTPRequestHandler):
+    server_version = "VendorPortal"
+    def log_message(self, fmt, *a): pass
+    def send_body(self, code, body, ctype="text/html; charset=utf-8", headers=()):
+        self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body))); self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in headers: self.send_header(k, v)
+        self.end_headers(); self.wfile.write(body)
+    def redirect(self, url, headers=()): self.send_body(303, b"", headers=[("Location", url)] + list(headers))
+    def user(self):
+        c = SimpleCookie(self.headers.get("Cookie", "")); tok = c.get("vp_session")
+        if not tok: return None
+        with connect() as conn:
+            r = conn.execute("SELECT u.id, u.username, u.display_name FROM vendor_sessions s JOIN vendor_users u ON u.id = s.vendor_id WHERE s.token_hash = %s AND s.expires_at > %s AND u.active",
+                             (hashlib.sha256(tok.value.encode()).hexdigest(), int(time.time()))).fetchone()
+        return {"id": r[0], "username": r[1], "display_name": r[2]} if r else None
+    def same_origin(self):
+        o = self.headers.get("Origin"); return (not o) or urlparse(o).netloc == self.headers.get("Host")
+    def form(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return {k: v[0] for k, v in parse_qs(self.rfile.read(min(n, 1 << 20)).decode("utf-8", "replace")).items()}
+    def do_GET(self):
+        try:
+            u = urlparse(self.path); q = parse_qs(u.query); user = self.user()
+            if u.path == "/login": return self.send_body(200, login_page())
+            if not user: return self.redirect("/login")
+            if u.path == "/":
+                with connect() as conn: return self.send_body(200, dashboard_page(user, conn, (q.get("m") or [""])[0], (q.get("k") or ["g"])[0]))
+            if u.path == "/file":
+                with connect() as conn: r = conn.execute("SELECT stored_path, original_name FROM inspection_files WHERE id = %s AND vendor_id = %s", (q.get("id", [""])[0], user["id"])).fetchone()
+                p = os.path.abspath(os.path.join(STORE, r[0])) if r else ""
+                if not r or not p.startswith(STORE + os.sep) or not os.path.isfile(p): return self.send_body(404, layout("Not found", "<div class='card'>File not found.</div>", user))
+                return self.send_body(200, open(p, "rb").read(), "application/pdf", [("Content-Disposition", 'inline; filename="%s"' % re.sub(r'[^A-Za-z0-9._-]+', "_", r[1] or "report.pdf"))])
+            self.send_body(404, layout("Not found", "<div class='card'>Page not found.</div>", user))
+        except Exception as ex: self.fail(ex)
+    def do_POST(self):
+        try:
+            if not self.same_origin(): return self.send_body(403, b"Forbidden")
+            u = urlparse(self.path)
+            if u.path == "/login": return self.login()
+            user = self.user()
+            if u.path == "/logout":
+                c = SimpleCookie(self.headers.get("Cookie", "")); tok = c.get("vp_session")
+                if tok:
+                    with connect() as conn: conn.execute("DELETE FROM vendor_sessions WHERE token_hash = %s", (hashlib.sha256(tok.value.encode()).hexdigest(),))
+                return self.redirect("/login", [("Set-Cookie", "vp_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")])
+            if not user: return self.redirect("/login")
+            if u.path == "/upload": return self.upload(user)
+            if u.path == "/delete": return self.delete(user)
+            self.send_body(404, b"Not found")
+        except Exception as ex: self.fail(ex)
+    def fail(self, ex):
+        print("error:", type(ex).__name__, ex, file=sys.stderr)
+        local = self.client_address[0] in ("127.0.0.1", "::1")
+        self.send_body(500, layout("Error", "<div class='card'><h2>Something went wrong</h2><p>%s</p><p><a href='/'>Back</a></p></div>" % e((type(ex).__name__ + ": " + str(ex)) if local else "Please try again or contact the office.")))
+    def login(self):
+        f = self.form(); name = (f.get("username") or "").strip().lower(); key = (self.client_address[0], name); fl = FAILS.get(key, (0, 0))
+        if fl[0] >= 5 and time.time() < fl[1]: return self.send_body(429, login_page("Too many wrong attempts. Wait one minute and try again."))
+        with connect() as conn:
+            r = conn.execute("SELECT id, password_hash FROM vendor_users WHERE lower(username) = %s AND active", (name,)).fetchone()
+            if not r or not check_pw(f.get("password") or "", r[1]):
+                FAILS[key] = (fl[0] + 1, time.time() + 60); return self.send_body(401, login_page("Wrong username or password."))
+            tok = secrets.token_urlsafe(32)
+            conn.execute("INSERT INTO vendor_sessions (token_hash, vendor_id, expires_at) VALUES (%s, %s, %s)", (hashlib.sha256(tok.encode()).hexdigest(), r[0], int(time.time()) + SESSION_SECONDS))
+        FAILS.pop(key, None)
+        self.redirect("/", [("Set-Cookie", "vp_session=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Strict" % (tok, SESSION_SECONDS))])
+    def upload(self, user):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > MAX_UPLOAD: return self.redirect("/?k=e&m=" + quote("Upload is too big (max %d MB in one go). Upload in smaller batches." % (MAX_UPLOAD // 1048576)))
+        fields, files = parse_multipart(self.rfile.read(n), self.headers.get("Content-Type"))
+        files = [f for f in files if f["field"] == "file" and f["filename"]]
+        typ = fields.get("type"); res = fields.get("result", "PASS"); perf = parse_date(fields.get("performed_on")); exp = parse_date(fields.get("expiry_date"))
+        bad = lambda m: self.redirect("/?k=e&m=" + quote(m))
+        if not files: return bad("Please choose at least one PDF file.")
+        if len(files) > MAX_FILES: return bad("Too many files (max %d in one upload)." % MAX_FILES)
+        if typ not in dict(TYPES) or res not in ("PASS", "FAIL") or not perf: return bad("Please fill report type, result and inspection date.")
+        exp = exp or perf + datetime.timedelta(days=DEFAULT_VALID_DAYS)
+        if exp < perf: return bad("'Valid until' cannot be before the inspection date.")
+        results = []
+        for f in files:
+            try: st, msg, summ = process_pdf(user, f["filename"], f["data"], typ, perf, exp, res)
+            except Exception as ex: st, msg, summ = "error", "%s: %s" % (type(ex).__name__, ex), None
+            results.append((f["filename"], st, msg, summ))
+        self.send_body(200, result_page(user, results))
+    def delete(self, user):
+        f = self.form()
+        with connect() as conn:
+            r = conn.execute("SELECT stored_path FROM inspection_files WHERE id = %s AND vendor_id = %s", (f.get("id"), user["id"])).fetchone()
+            if r:
+                delete_file(r[0]); conn.execute("DELETE FROM inspection_pages WHERE file_id = %s", (f.get("id"),)); conn.execute("DELETE FROM inspection_files WHERE id = %s", (f.get("id"),))
+        self.redirect("/?m=File+deleted")
+
+# ------------------------------------------------------------------ command line
+def cli(argv):
+    cmd = argv[0]; init_db()
+    if cmd == "cleanup": print(cleanup()); return
+    if cmd == "users":
+        with connect() as conn:
+            for u, d, a in conn.execute("SELECT username, display_name, active FROM vendor_users ORDER BY username").fetchall(): print("%-20s %-30s %s" % (u, d, "active" if a else "DISABLED"))
+        return
+    if len(argv) < 2: sys.exit("username missing")
+    name = argv[1].strip().lower()
+    with connect() as conn:
+        if cmd == "adduser":
+            disp = argv[2] if len(argv) > 2 else name; pw = getpass.getpass("Password (min 8 characters): ")
+            if len(pw) < 8 or pw != getpass.getpass("Repeat password: "): sys.exit("Passwords do not match or are shorter than 8 characters.")
+            conn.execute("INSERT INTO vendor_users (username, display_name, password_hash) VALUES (%s,%s,%s)", (name, disp, hash_pw(pw))); print("user created:", name)
+        elif cmd == "passwd":
+            pw = getpass.getpass("New password (min 8 characters): ")
+            if len(pw) < 8 or pw != getpass.getpass("Repeat password: "): sys.exit("Passwords do not match or are shorter than 8 characters.")
+            conn.execute("UPDATE vendor_users SET password_hash = %s WHERE lower(username) = %s", (hash_pw(pw), name)); conn.execute("DELETE FROM vendor_sessions WHERE vendor_id IN (SELECT id FROM vendor_users WHERE lower(username) = %s)", (name,)); print("password changed")
+        elif cmd in ("disable", "enable"):
+            conn.execute("UPDATE vendor_users SET active = %s WHERE lower(username) = %s", (cmd == "enable", name)); print(cmd + "d:", name)
+        else: sys.exit("unknown command")
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1: cli(sys.argv[1:])
+    else:
+        init_db(); threading.Thread(target=cleanup_loop, daemon=True).start()
+        print("Vendor portal: http://localhost:%d   (reports folder: %s)" % (PORT, STORE)); ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
