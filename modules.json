@@ -1,0 +1,132 @@
+{
+    "hub_port":  8080,
+    "servers":  [
+                    {
+                        "id":  "dn",
+                        "folder":  "modules/operations/trs/delivery-ticket",
+                        "command":  "python server.py",
+                        "ps1":  "start_dn.ps1",
+                        "port":  8000,
+                        "needs_db":  true
+                    },
+                    {
+                        "id":  "tpt",
+                        "folder":  "modules/operations/trs/tpt-job-order",
+                        "command":  "python server.py",
+                        "port":  8002
+                    },
+                    {
+                        "id":  "mpi",
+                        "folder":  "modules/operations/trs/mpi-viewer",
+                        "command":  "python mpi_viewer.py",
+                        "ps1":  "start_mpi_viewer.ps1",
+                        "port":  8003,
+                        "needs_db":  true
+                    },
+                    {
+                        "id":  "qaf11",
+                        "folder":  "modules/operations/trs/qaf-11-forms",
+                        "command":  "python qaf11_server.py",
+                        "port":  8004
+                    },
+                    {
+                        "id":  "vendor",
+                        "folder":  "modules/operations/trs/vendor-portal",
+                        "command":  "python vendor_server.py",
+                        "port":  8005,
+                        "env":  {
+                                    "VENDOR_PORT":  "8005"
+                                },
+                        "needs_db":  true
+                    }
+                ],
+    "sections":  [
+                     {
+                         "title":  "TRS",
+                         "tiles":  [
+                                       {
+                                           "title":  "Delivery Ticket (DN)",
+                                           "text":  "Create, save and print",
+                                           "server":  "dn",
+                                           "path":  "/"
+                                       },
+                                       {
+                                           "title":  "Saved DNs",
+                                           "text":  "List of saved delivery tickets",
+                                           "server":  "dn",
+                                           "path":  "/saved"
+                                       },
+                                       {
+                                           "title":  "TRS Jobs",
+                                           "text":  "Job register",
+                                           "server":  "dn",
+                                           "path":  "/jobs"
+                                       },
+                                       {
+                                           "title":  "Transport Job Order (TPT)",
+                                           "text":  "Trips, official PDF",
+                                           "server":  "tpt",
+                                           "path":  "/"
+                                       },
+                                       {
+                                           "title":  "MPI Inventory",
+                                           "text":  "Inventory and MPI sheet, read-only",
+                                           "server":  "mpi",
+                                           "path":  "/"
+                                       }
+                                   ]
+                     },
+                     {
+                         "title":  "Operation forms",
+                         "tiles":  [
+                                       {
+                                           "title":  "Operation Report",
+                                           "text":  "Print on the original form",
+                                           "server":  "qaf11",
+                                           "path":  "/f/OR"
+                                       },
+                                       {
+                                           "title":  "Computer Torque Monitoring",
+                                           "text":  "Print on the original form",
+                                           "server":  "qaf11",
+                                           "path":  "/f/CT"
+                                       },
+                                       {
+                                           "title":  "Service Ticket",
+                                           "text":  "Print on the original form",
+                                           "server":  "qaf11",
+                                           "path":  "/f/ST"
+                                       },
+                                       {
+                                           "title":  "Equipment Fault Report",
+                                           "text":  "Print on the original form",
+                                           "server":  "qaf11",
+                                           "path":  "/f/FR"
+                                       },
+                                       {
+                                           "title":  "Equipment Maintenance Record",
+                                           "text":  "QAF-11-030 Word/PDF form",
+                                           "server":  "qaf11",
+                                           "path":  "/f/MR"
+                                       },
+                                       {
+                                           "title":  "Equipment Usage Details",
+                                           "text":  "QAF-11-035 Word/PDF form",
+                                           "server":  "qaf11",
+                                           "path":  "/f/EU"
+                                       }
+                                   ]
+                     },
+                     {
+                         "title":  "Vendors",
+                         "tiles":  [
+                                       {
+                                           "title":  "Vendor portal",
+                                           "text":  "Vendor login (Port 8005)",
+                                           "server":  "vendor",
+                                           "path":  "/"
+                                       }
+                                   ]
+                     }
+                 ]
+}

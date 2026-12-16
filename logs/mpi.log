@@ -1,0 +1,2 @@
+$ C:\Users\ikhan\AppData\Local\Python\pythoncore-3.15-64\python.exe -u mpi_viewer.py  (in C:\ERP\wellserve-erp\modules/operations/trs/mpi-viewer)
+MPI viewer (read-only) on http://localhost:8003   DSN: host=localhost dbname=trs_mpi user=postgres

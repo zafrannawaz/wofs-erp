@@ -114,13 +114,26 @@ _KNOWN = {"t": 0, "pats": []}
 def known_patterns():
     if _KNOWN["pats"] and time.time() - _KNOWN["t"] < 300: return _KNOWN["pats"]
     with connect() as conn: rows = conn.execute("SELECT DISTINCT asset_number FROM equipment WHERE asset_number IS NOT NULL").fetchall()
+    pats = build_patterns([r[0] for r in rows])
+    _KNOWN.update(t=time.time(), pats=pats); return pats
+
+def _pat(text):
+    return re.compile(r"(?<![A-Z0-9])" + r"[\s\-_/.]*".join(re.escape(c.upper()) for c in re.findall(r"[A-Za-z0-9]+", text)) + r"(?![A-Z0-9])")
+
+def build_patterns(assets):
+    """[(inventory asset number, regex)].  An inventory cell with TWO numbers ('46250908 / 625091') also matches by EITHER number alone
+    (the match still points to the whole cell). A part is only used when every part has 4+ letters/digits, so '50/51' style cells are not split."""
     pats, seen = [], set()
-    for (a,) in rows:
+    for a in assets:
         a = str(a).strip(); k = skey(a)
         if a.upper() in PLACEHOLDERS or len(k) < 3 or k in seen: continue
-        seen.add(k); chunks = re.findall(r"[A-Za-z0-9]+", a)
-        pats.append((a, re.compile(r"(?<![A-Z0-9])" + r"[\s\-_/.]*".join(re.escape(c.upper()) for c in chunks) + r"(?![A-Z0-9])")))
-    _KNOWN.update(t=time.time(), pats=pats); return pats
+        seen.add(k); pats.append((a, _pat(a)))
+    for a in list(dict.fromkeys(str(x).strip() for x in assets)):
+        parts = [x.strip() for x in re.split(r"\s*[/,&]\s*", a)]
+        if len(parts) < 2 or any(len(skey(x)) < 4 for x in parts): continue
+        for x in parts:
+            if skey(x) not in seen: seen.add(skey(x)); pats.append((a, _pat(x)))
+    return pats
 
 def find_serials(text, pats=None):
     """Inventory serial numbers found in a text, in order of appearance. A match inside a longer match (88208 inside 88208-1) is dropped."""
@@ -254,6 +267,12 @@ def relink(ids=None):
     if not LINK_ON: sys.exit("inventory tables not found")
     print(reparse())
     with connect() as conn:
+        pats = known_patterns(); fixed = 0       # tools whose serial was 'not found' before may match now (e.g. one of two numbers in an inventory cell)
+        for iid, ser, notes in conn.execute("SELECT id, serial_number, review_notes FROM inspection_items WHERE matched_asset IS NULL AND coalesce(serial_number, '') <> ''").fetchall():
+            hit = find_serials(ser, pats)
+            if hit:
+                conn.execute("UPDATE inspection_items SET matched_asset = %s, review_notes = %s WHERE id = %s", (hit[0], "; ".join(n for n in (notes or "").split("; ") if n and n != il.NO_INVENTORY), iid)); fixed += 1
+        if fixed: print("serials matched to the inventory now:", fixed)
         q = ("SELECT f.id, f.inspection_type, f.stored_path, u.display_name, u.username, u.auto_apply FROM inspection_files f JOIN vendor_users u ON u.id = f.vendor_id "
              + ("WHERE f.id = ANY(%s) " if ids else "") + "ORDER BY f.id")
         for fid, typ, rel, dn, un, auto in conn.execute(q, (ids,) if ids else None).fetchall():

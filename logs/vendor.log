@@ -1,0 +1,2 @@
+$ C:\Users\ikhan\AppData\Local\Python\pythoncore-3.15-64\python.exe -u vendor_server.py  (in C:\ERP\wellserve-erp\modules/operations/trs/vendor-portal)
+Vendor portal: http://localhost:8005   (reports folder: C:\ERP\wellserve-erp\modules\operations\trs\vendor-portal\storage)

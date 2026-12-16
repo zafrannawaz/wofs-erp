@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Equipment Used During Job</title>
+<style>
+:root{--line:#111;--bg:#eef0f3;--bar:#1f2d3d;--acc:#0b6bcb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:Arial,Helvetica,sans-serif;color:#111}
+.bar{position:sticky;top:0;z-index:5;background:var(--bar);padding:8px 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar button{font:600 14px Arial;border:0;border-radius:6px;padding:8px 14px;cursor:pointer;background:#fff;color:#111}
+.bar button.p{background:var(--acc);color:#fff}
+.bar .msg{color:#fff;font-size:13px;margin-left:6px}
+.bar button.sv{background:#1a9a4a;color:#fff}
+.panel{max-width:980px;margin:12px auto 0;background:#fff;box-shadow:0 1px 6px #0003;padding:10px 16px;font-size:14px;display:none}
+.panel.on{display:block}
+.panel h3{margin:0 0 6px;font-size:15px}
+.panel table{min-width:0;width:100%}
+.panel td,.panel th{font-size:13px;padding:4px 6px}
+.panel tr.row:hover{background:#eef4ff;cursor:pointer}
+.ok{color:#117a37}.bad{color:#b00020}
+.cur{color:#ffd76a;font-size:13px;margin-left:6px}
+.sheet{max-width:980px;margin:14px auto;background:#fff;padding:18px 22px 26px;box-shadow:0 1px 6px #0003;overflow-x:auto}
+.head{display:flex;justify-content:center;border-bottom:1px solid #333;padding-bottom:4px}
+.head b{font-size:19px}
+h1{font-size:17px;text-align:center;margin:10px 0 14px}
+table{width:100%;border-collapse:collapse;min-width:760px}
+td,th{border:1px solid var(--line);padding:2px 4px;font-size:14px;vertical-align:middle}
+th{font-size:13px;text-align:center;padding:5px 4px}
+td.no{width:40px;text-align:center;font-size:14px;color:#444}
+input[type=text]{width:100%;border:0;font:14px Arial;padding:9px 2px;background:transparent;outline:none}
+input[type=text]:focus{background:#fff9d6}
+.job{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#f1f6ff;border:1px dashed #6b8fd1;border-radius:6px;padding:8px 10px;margin:0 0 12px;font-size:14px}
+.job input{width:210px;border:1px solid #8aa;border-radius:4px;padding:6px}
+.job button{font:600 13px Arial;padding:6px 12px;border:0;border-radius:5px;background:#0b6bcb;color:#fff;cursor:pointer}
+.job .st{color:#444;font-size:13px}
+.job .note{color:#666;font-size:12px;flex-basis:100%}
+.cc{text-align:center}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:12px 40px;margin-top:16px;font-size:14px}
+.meta label{display:flex;align-items:center;gap:6px;font-weight:bold}
+.meta input{flex:1;border:0;border-bottom:1px solid #111;font:14px Arial;padding:3px 2px;outline:none;min-width:0;background:transparent}
+.meta input:focus{background:#fff9d6}
+@media(max-width:640px){.meta{grid-template-columns:1fr}.sheet{padding:10px}}
+</style></head><body>
+<div class="bar">
+  <button class="p" onclick="act('print')">Print (official PDF)</button>
+  <button class="sv" onclick="saveForm()">Save</button>
+  <button onclick="toggleSaved()">Saved forms</button>
+  <button onclick="act('pdf')">Download PDF</button>
+  <button onclick="act('docx')">Download Word</button>
+  <button onclick="clearAll()">New / Clear form</button>
+  <a href="/" id="home" style="display:none;color:#fff;font-size:13px;margin-left:8px">&larr; All forms</a>
+  <span class="msg" id="msg"></span><span class="cur" id="cur"></span>
+</div>
+<div class="panel" id="res"></div>
+<div class="panel" id="savedp"></div>
+<div class="sheet">
+  <div class="head"><b>Wellserve Oilfield Services (Pvt) Limited</b></div>
+  <h1>Equipment Used During Job</h1>
+  <div class="job">
+    <b>Job number</b>
+    <input type="text" id="job_no" list="jobs" placeholder="e.g. 11-26/0001" autocomplete="off">
+    <datalist id="jobs"></datalist>
+    <button type="button" onclick="loadDN()">Load equipment from DN</button>
+    <span class="st" id="jst"></span>
+    <span class="note">Fills Equipment Description and Asset / Serial # from the Delivery Tickets of this job. The job number is only for fetching - it is not printed. You can still edit every box.</span>
+  </div>
+  <table id="t">
+    <tr><th style="width:40px">No</th><th>Equipment Description</th><th style="width:175px">Asset / Serial #</th><th style="width:170px">Date &amp; Time Started</th><th style="width:170px">Date &amp; Time Finished</th><th style="width:110px">Total Operating Hrs</th></tr>
+  </table>
+  <div class="meta">
+    <label>Crew Chief: <input type="text" id="crew_chief" maxlength="24"></label>
+    <label>Rig Name: <input type="text" id="rig_name" maxlength="24"></label>
+    <label>Date: <input type="text" id="date" maxlength="25" placeholder="DD/MM/YYYY"></label>
+    <label>Well #: <input type="text" id="well_no" maxlength="24"></label>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const BASE=location.pathname.replace(/\/$/,'')+'/';   // '/' when run alone, '/f/MR/' (or '/f/EU/') inside the QAF-11 hub
+const t=$('t');
+for(let i=0;i<15;i++){const tr=document.createElement('tr');
+ tr.innerHTML=`<td class="no">${i+1}</td><td><input type="text" data-c="description" maxlength="60"></td><td><input type="text" data-c="serial" maxlength="20" class="cc"></td><td><input type="text" data-c="started" maxlength="18" class="cc"></td><td><input type="text" data-c="finished" maxlength="18" class="cc"></td><td><input type="text" data-c="hours" maxlength="10" class="cc"></td>`;
+ t.appendChild(tr);}
+// 'Date' of the sheet: today by default, still editable
+const today=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return `${z(d.getDate())}/${z(d.getMonth()+1)}/${d.getFullYear()}`};
+function data(){
+ const rows=[...t.querySelectorAll('tr')].slice(1).map(tr=>{const g=c=>tr.querySelector(`[data-c="${c}"]`).value;return{description:g('description'),serial:g('serial'),started:g('started'),finished:g('finished'),hours:g('hours')}});
+ return{id:curId,job_no:$('job_no').value.trim(),crew_chief:$('crew_chief').value,rig_name:$('rig_name').value,date:$('date').value,well_no:$('well_no').value,rows};}
+let curId=null;
+function setCur(id){curId=id;try{localStorage.setItem('qaf-11-035-cur',id==null?'':String(id))}catch(e){}$('cur').textContent=id==null?'':'Saved form #'+id}
+function say(s,bad){const m=$('msg');m.textContent=s;m.style.color=bad?'#ffb4b4':'#fff'}
+async function act(kind){
+  const w=kind==='print'?window.open('','_blank'):null;say('Preparing...');
+  try{
+    const r=await fetch(BASE+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data())});
+    if(!r.ok)throw new Error(await r.text());
+    const blob=await r.blob(),url=URL.createObjectURL(blob);
+    if(kind==='print'){w.location=url}else{const a=document.createElement('a');a.href=url;a.download=(r.headers.get('Content-Disposition')||'').split('filename=')[1]?.replace(/"/g,'')||'usage';document.body.appendChild(a);a.click();a.remove()}
+    say('Done');
+  }catch(e){if(w)w.close();say(String(e.message||e),true)}
+}
+// draft is kept in this browser only, so an accidental reload does not lose the typing
+const KEY='qaf-11-035-draft-v2',all=()=>[...document.querySelectorAll('input')];
+function save(){try{localStorage.setItem(KEY,JSON.stringify(all().map(e=>e.value)))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)all().forEach((e,i)=>e.value=s[i]||'')}catch(e){}if(!$('date').value)$('date').value=today()}
+function clearAll(){if(!confirm('Start a new empty form? (Saved forms stay saved.)'))return;all().forEach(e=>e.value='');$('date').value=today();setCur(null);$('res').classList.remove('on');save();say('')}
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function saveForm(){
+  say('Saving...');
+  try{
+    const r=await fetch(BASE+'api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data())}),j=await r.json();
+    if(!r.ok)throw new Error(j.error||'Save failed');
+    setCur(j.id);save();
+    let h='<h3 class="ok">Saved as form #'+j.id+'</h3>';
+    h+=j.applied.length?'<p><b>MPI sheet HOURS updated:</b></p><table><tr><th>Row</th><th>Serial</th><th>MPI sheet tool</th><th>Hours added</th><th>HOURS now</th></tr>'+j.applied.map(a=>`<tr><td>${a.row}</td><td>${esc(a.serial)}</td><td>${esc(a.asset)}</td><td>+${a.hours}</td><td>${a.total}</td></tr>`).join('')+'</table>':'<p>No hours were added to the MPI sheet (type Total Operating Hrs and a serial number on a row).</p>';
+    if(j.skipped.length)h+='<p class="bad"><b>Not added to the MPI sheet:</b></p><ul>'+j.skipped.map(s=>`<li>Row ${s.row}${s.serial?' ('+esc(s.serial)+')':''}: ${esc(s.reason)}</li>`).join('')+'</ul>';
+    h+='<p style="color:#555;font-size:12px">Saving this form again does not count its hours twice: the earlier hours are taken back first.</p>';
+    $('res').innerHTML=h;$('res').classList.add('on');say('Saved');window.scrollTo(0,0);
+  }catch(e){say(String(e.message||e),true)}
+}
+async function toggleSaved(){
+  const p=$('savedp');if(p.classList.contains('on')){p.classList.remove('on');return}
+  p.innerHTML='Loading...';p.classList.add('on');
+  try{
+    const r=await fetch(BASE+'api/saved'),j=await r.json();if(!r.ok)throw new Error(j.error||'failed');
+    p.innerHTML='<h3>Saved forms (newest 60) - click a row to open</h3>'+(j.saved.length?'<table><tr><th>#</th><th>Date</th><th>Job</th><th>Rig</th><th>Well</th><th>Crew Chief</th><th>Saved at</th></tr>'+j.saved.map(s=>`<tr class="row" onclick="openSaved(${s.id})"><td>${s.id}</td><td>${esc(s.date)}</td><td>${esc(s.job_no)}</td><td>${esc(s.rig_name)}</td><td>${esc(s.well_no)}</td><td>${esc(s.crew_chief)}</td><td>${esc(s.saved)}</td></tr>`).join('')+'</table>':'<p>Nothing saved yet.</p>')+(curId!=null?'<p><button class="dl" onclick="delSaved()">Delete the open form #'+curId+' (takes back its hours)</button></p>':'');
+  }catch(e){p.innerHTML='<span class="bad">'+esc(String(e.message||e))+'</span>'}
+}
+async function openSaved(id){
+  try{
+    const r=await fetch(BASE+'api/open?id='+id),d=await r.json();if(!r.ok)throw new Error(d.error||'failed');
+    $('job_no').value=d.job_no||'';$('crew_chief').value=d.crew_chief||'';$('rig_name').value=d.rig_name||'';$('date').value=d.date||'';$('well_no').value=d.well_no||'';
+    [...t.querySelectorAll('tr')].slice(1).forEach((tr,i)=>{const x=(d.rows||[])[i]||{};for(const c of['description','serial','started','finished','hours'])tr.querySelector(`[data-c="${c}"]`).value=x[c]||''});
+    setCur(d.id);save();$('savedp').classList.remove('on');$('res').classList.remove('on');say('Opened form #'+d.id);window.scrollTo(0,0);
+  }catch(e){say(String(e.message||e),true)}
+}
+async function delSaved(){
+  if(curId==null||!confirm('Delete saved form #'+curId+' and take back the hours it added to the MPI sheet?'))return;
+  try{const r=await fetch(BASE+'api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:curId})}),j=await r.json();if(!r.ok)throw new Error(j.error||'failed');
+    setCur(null);$('savedp').classList.remove('on');say('Deleted');}catch(e){say(String(e.message||e),true)}
+}
+const jst=(s,bad)=>{$('jst').textContent=s;$('jst').style.color=bad?'#b00020':'#444'};
+async function loadDN(){
+  const job=$('job_no').value.trim(); if(!job){jst('Type or pick a job number first.',true);return}
+  jst('Loading...');
+  try{
+    const r=await fetch(BASE+'api/dn?job='+encodeURIComponent(job)),j=await r.json();
+    if(!r.ok)throw new Error(j.error||'failed');
+    if(!j.rows.length){jst('No Delivery Ticket is saved for job '+job+'.',true);return}
+    const trs=[...t.querySelectorAll('tr')].slice(1),g=(tr,c)=>tr.querySelector(`[data-c="${c}"]`);
+    if(trs.some(tr=>g(tr,'description').value||g(tr,'serial').value)&&!confirm('Replace the Equipment Description / Serial of the rows with the DN data of this job?'))return;
+    trs.forEach((tr,i)=>{const x=j.rows[i];g(tr,'description').value=x?x.description:'';g(tr,'serial').value=x?x.serial:''});
+    save();
+    jst(Math.min(j.rows.length,trs.length)+' equipment loaded from '+j.dns+' DN(s).'+(j.rows.length>trs.length?' '+(j.rows.length-trs.length)+' more not loaded (the form has '+trs.length+' rows).':''));
+  }catch(e){jst(String(e.message||e),true)}
+}
+$('job_no').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();loadDN()}});
+(async()=>{try{const r=await fetch(BASE+'api/jobs');if(!r.ok)return;const j=await r.json();$('jobs').innerHTML=j.jobs.map(x=>`<option value="${x.job_no.replace(/"/g,'&quot;')}">${(x.client||'').replace(/[<&"]/g,'')}</option>`).join('')}catch(e){}})();
+try{const c=localStorage.getItem('qaf-11-035-cur');if(c)setCur(parseInt(c,10))}catch(e){}
+document.addEventListener('input',save);load();if(BASE!=='/')$('home').style.display='inline';
+</script></body></html>

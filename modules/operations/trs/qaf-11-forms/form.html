@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__TITLE__</title><style>
+:root{--bar:#fff;--bg:#d9dde1;--bd:#999;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bar:#1d2126;--bg:#14171a;--bd:#555}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Arial,Helvetica,sans-serif}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;display:flex;gap:8px;justify-content:space-between;align-items:center;padding:8px 14px;background:var(--bar);color:CanvasText;border-bottom:1px solid var(--bd);font-size:14px}
+.bar button{font:inherit;padding:6px 14px;border:1px solid var(--bd);background:Canvas;color:CanvasText;border-radius:4px;cursor:pointer}.bar .p{background:#0b5cad;color:#fff;border-color:#0b5cad}
+#msg{font-size:12px;opacity:.8}.wrap{padding:12px;overflow:hidden}
+#sheet{position:relative;background:#fff;color:#000;color-scheme:light;transform-origin:0 0}#bg{position:absolute;left:0;top:0;display:block}
+#sheet input{position:absolute;border:0;background:transparent;color:#000;font-family:Arial,Helvetica,sans-serif;margin:0;outline:0;border-radius:0;min-width:0}
+#sheet input:hover{background:rgba(238,236,225,.6)}#sheet input:focus{background:rgba(255,248,200,.85);box-shadow:inset 0 0 0 1.5px #0b5cad}
+.rt{position:absolute;border:2px solid transparent;border-radius:50%;background:transparent;cursor:pointer;padding:0}.rt:hover{border-color:rgba(0,0,0,.25)}.rt.on{border-color:#000}
+</style></head><body>
+<div class="bar"><span id="msg"></span><span><button id="clr" type="button">Clear form</button> <button class="p" id="pdf" type="button">Print (official PDF)</button></span></div>
+<div class="wrap"><div id="sheet"><img id="bg" alt=""></div></div>
+<script>
+(function(){
+ var KEY='__KEY__',K=96/72,sheet=document.getElementById('sheet'),$=function(i){return document.getElementById(i)},rat={},W=0,H=0,inputs={};
+ function fit(){var s=Math.min(1,(document.documentElement.clientWidth-24)/(W*K));sheet.style.transform='scale('+s+')';sheet.parentNode.style.height=(H*K*s+24)+'px'}
+ function say(t){$('msg').textContent=t}
+ fetch('/assets/forms.json').then(function(r){return r.json()}).then(function(all){
+  var f=all[KEY];W=f.page[0];H=f.page[1];sheet.style.width=W*K+'px';sheet.style.height=H*K+'px';$('bg').src='/assets/bg_'+KEY+'.svg';$('bg').style.width=W*K+'px';$('bg').style.height=H*K+'px';
+  f.fields.forEach(function(d){
+   var i=document.createElement('input');i.type=d.kind==='date'?'date':'text';i.title=d.label;i.setAttribute('aria-label',d.label);i.autocomplete='off';i.spellcheck=false;
+   var em=d.fs*K,hc=(d.y1-d.y0)*K,hh=Math.max(hc,1.3*em),top=d.base*K-hh/2-0.347*em;
+   i.style.cssText='left:'+d.x0*K+'px;top:'+top+'px;width:'+(d.x1-d.x0)*K+'px;height:'+hh+'px;font-size:'+em+'px;padding:0 1px';
+   sheet.appendChild(i);inputs[d.id]=i});
+  f.ratings.forEach(function(r){var b=document.createElement('button');b.type='button';b.className='rt';b.title=r.id.replace(/_/g,' ')+': '+r.value;
+   b.style.cssText='left:'+(r.cx-r.r)*K+'px;top:'+(r.cy-r.r)*K+'px;width:'+2*r.r*K+'px;height:'+2*r.r*K+'px';
+   b.onclick=function(){rat[r.id]=rat[r.id]===r.value?undefined:r.value;paint()};b.dataset.k=r.id+'|'+r.value;sheet.appendChild(b)});
+  function paint(){document.querySelectorAll('.rt').forEach(function(b){var p=b.dataset.k.split('|');b.classList.toggle('on',rat[p[0]]==+p[1])})}
+  window.QAF={getData:function(){var v={};for(var k in inputs)if(inputs[k].value.trim())v[k]=inputs[k].value.trim();return{values:v,ratings:rat}},
+   setData:function(d){d=d||{};for(var k in (d.values||{}))if(inputs[k])inputs[k].value=d.values[k];rat=Object.assign({},d.ratings||{});paint()},
+   lock:function(keys,on){(keys||[]).forEach(function(k){if(inputs[k])inputs[k].readOnly=on!==false})}};
+  $('clr').onclick=function(){if(!confirm('Clear all fields?'))return;for(var k in inputs)inputs[k].value='';rat={};paint()};
+  $('pdf').onclick=function(){say('Creating PDF…');
+   fetch('/print/'+KEY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(window.QAF.getData())})
+    .then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error('Server error '+r.status+': '+t.slice(0,300))});return r.blob()})
+    .then(function(b){window.open(URL.createObjectURL(b),'_blank');say('PDF ready')})
+    .catch(function(e){say(e instanceof TypeError?'Cannot reach the server (localhost:8004). Is start_qaf11.ps1 still running?':'Print failed - '+e.message)})};
+  fit();addEventListener('resize',fit)});
+})();
+</script></body></html>
