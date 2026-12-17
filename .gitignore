@@ -9,3 +9,5 @@ venv/
 node_modules/
 .next/
 _incoming/
+
+wellserve-erp/
