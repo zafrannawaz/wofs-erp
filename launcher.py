@@ -1,4 +1,4 @@
-﻿"""ERP launcher: one command starts every module and serves the landing page.
+"""ERP launcher: one command starts every module and serves the landing page.
 Run:  .\\start_erp.ps1      (or: python launcher.py)     ->  http://localhost:8080
 Standard library only. Servers are listed in modules.json (folder, command, port).
 """
@@ -57,7 +57,7 @@ def start(sid):
         if status(sid)["state"] in ("running", "starting"): return
         if not os.path.isdir(folder): open(os.path.join(LOGS, sid + ".log"), "w").write("Folder not found: %s\n" % folder); PROCS[sid] = subprocess.Popen([sys.executable, "-c", "pass"]); return
         env = dict(ENV); pe, pc = from_ps1(os.path.join(folder, s.get("ps1", "-")))
-        env.update(pe); cmd = pc or s["command"]
+        env.update(pe); env.update({k: str(v) for k, v in s.get("env", {}).items()}); cmd = pc or s["command"]   # modules.json "env" (e.g. VENDOR_PORT) was ignored before
         parts = [t.strip('"') for t in shlex.split(cmd, posix=False)]
         if parts[0].lower() in ("python", "py", "python3"): parts[0] = sys.executable
         parts.insert(1, "-u")
@@ -88,7 +88,8 @@ class H(BaseHTTPRequestHandler):
         if p in ("/home", "/launcher.html"):                            # the hub itself, only after Sign in
             if not self.logged_in(): return self.send(302, "", headers={"Location": "/"})
             return self.page("launcher.html")
-        if p == "/api/config": return self.send(200, json.dumps({"sections": CFG["sections"]}))
+        if p.startswith("/api/") and not self.logged_in(): return self.send(401, '{"error":"sign in required"}')
+        if p == "/api/config": return self.send(200, json.dumps({"sections": CFG["sections"], "hosts": {k: v.get("public_host") for k, v in SERVERS.items()}}))
         if p == "/api/status": return self.send(200, json.dumps({sid: status(sid) for sid in SERVERS}))
         self.send(404, "{}")
     def do_POST(self):
@@ -100,6 +101,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, '{"ok":true}', headers={"Set-Cookie": "erp_session=1; Path=/; HttpOnly; SameSite=Lax" + age})
         if p == "/api/logout":
             return self.send(200, '{"ok":true}', headers={"Set-Cookie": "erp_session=; Path=/; Max-Age=0"})
+        if not self.logged_in(): return self.send(401, '{"error":"sign in required"}')
         if p == "/api/start_all": [start(s) for s in SERVERS]
         elif p == "/api/stop_all": [stop(s) for s in SERVERS]
         elif p.startswith("/api/start/") and p[11:] in SERVERS: start(p[11:])
@@ -108,6 +110,11 @@ class H(BaseHTTPRequestHandler):
         self.send(200, "{}")
     def log_message(self, *a): pass
 
+def lan_ip():
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as x: x.connect(("10.255.255.255", 1)); return x.getsockname()[0]
+    except OSError: return "this-pc-ip"
+
 def main():
     if any(s.get("needs_db") for s in SERVERS.values()) and not os.environ.get("PGPASSWORD"):
         pw = getpass.getpass("PostgreSQL password (user postgres; Enter to skip): ")
@@ -115,8 +122,8 @@ def main():
     so = r"C:\Program Files\LibreOffice\program\soffice.exe"
     if not ENV.get("SOFFICE") and os.path.exists(so): ENV["SOFFICE"] = so
     for sid in SERVERS: start(sid)
-    port = CFG.get("hub_port", 8080); srv = ThreadingHTTPServer(("127.0.0.1", port), H)
-    print("ERP launcher on http://localhost:%d   (Ctrl+C stops everything)" % port)
+    port = CFG.get("hub_port", 8080); srv = ThreadingHTTPServer((CFG.get("hub_host", "0.0.0.0"), port), H)   # 0.0.0.0 = reachable from other PCs on the network
+    print("ERP launcher on http://localhost:%d   (other PCs: http://%s:%d)   Ctrl+C stops everything" % (port, lan_ip(), port))
     threading.Timer(1.0, lambda: webbrowser.open("http://localhost:%d" % port)).start()
     try: srv.serve_forever()
     except KeyboardInterrupt: pass

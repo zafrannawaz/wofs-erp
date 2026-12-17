@@ -1,5 +1,5 @@
-"""QAF-11 forms (Operation Report, Computer Torque Monitoring Report, Service Ticket).
-Run:  python qaf11_server.py   ->  http://localhost:8004      (pip install pypdf reportlab)
+﻿"""QAF-11 forms (Operation Report, Computer Torque Monitoring Report, Service Ticket).
+Run:  python qaf11_server.py   ->  https://wofs.bastee.shop/forms      (pip install pypdf reportlab)
 The page is the original PDF with input boxes on its blanks. "Print" writes your text onto the original PDF.
 """
 import json, os, sys, traceback
@@ -76,4 +76,5 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 if __name__ == "__main__":
-    print("QAF-11 forms on http://localhost:8004"); ThreadingHTTPServer(("0.0.0.0", 8004), H).serve_forever()
+    print("QAF-11 forms on https://wofs.bastee.shop/forms"); ThreadingHTTPServer(("0.0.0.0", 8004), H).serve_forever()
+

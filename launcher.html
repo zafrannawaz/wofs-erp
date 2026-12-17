@@ -20,7 +20,7 @@ var $=function(i){return document.getElementById(i)},cfg=null,st={},names={runni
 function post(u){return fetch(u,{method:'POST'}).then(refresh)}
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 function draw(){if(!cfg)return;var h='';cfg.sections.forEach(function(sec){h+='<h2>'+esc(sec.title)+'</h2><div class="grid">';sec.tiles.forEach(function(t){
- var s=st[t.server]||{state:'stopped'},run=s.state==='running',url=s.port?location.protocol+'//'+location.hostname+':'+s.port+t.path:'#';
+ var s=st[t.server]||{state:'stopped'},run=s.state==='running',local=/^(localhost$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname),host=((cfg.hosts)||{})[t.server],url=local?(s.port?location.protocol+'//'+location.hostname+':'+s.port+t.path:'#'):(host?'https://'+host+t.path:'#');
  h+='<div class="tile"><b>'+esc(t.title)+'</b><span class="t">'+esc(t.text)+'</span><div class="row"><span class="dot '+s.state+'"></span><span class="st">'+names[s.state]+'</span>'
   +'<a class="btn go'+(run?'':' off')+'" href="'+url+'" target="_blank">Open</a>'
   +(run?'<button data-a="stop/'+t.server+'"'+(s.own===false?' disabled title="Started outside the launcher"':'')+'>Stop</button>':'<button data-a="start/'+t.server+'">Start</button>')+'</div>'

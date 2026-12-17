@@ -1,5 +1,5 @@
-"""Local print server for the QAF-034 TPT Job Order (Word template).
-Run:  python server.py     then open http://localhost:8002
+﻿"""Local print server for the QAF-034 TPT Job Order (Word template).
+Run:  python server.py     then open https://wofs.bastee.shop/tpt
 Needs: Python 3.9+, `pip install lxml`, LibreOffice (soffice).  POST /print (JSON) -> PDF from the ORIGINAL QA template.
 """
 import json, os, shutil, subprocess, sys, tempfile
@@ -33,4 +33,5 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(pdf))); self.end_headers(); self.wfile.write(pdf)
 
 if __name__ == "__main__":
-    print("Open http://localhost:8002"); HTTPServer(("0.0.0.0", 8002), H).serve_forever()
+    print("Open https://wofs.bastee.shop/tpt"); HTTPServer(("0.0.0.0", 8002), H).serve_forever()
+

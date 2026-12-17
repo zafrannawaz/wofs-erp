@@ -1,4 +1,4 @@
-"""Vendor Portal for inspection reports (Wellserve ERP / TRS).    http://localhost:8003
+﻿"""Vendor Portal for inspection reports (Wellserve ERP / TRS).    https://wofs.bastee.shop/mpi
 Vendors (or office staff with their own login) upload inspection report PDFs - one or MANY at once. The system reads the TEXT of every page
 of every PDF itself and stores it; it never trusts what a vendor typed. For every certificate page it also reads Date of inspection, Due date,
 Description of Tool, Identification/Serial Number, Description of Inspection and Result, and the tool condition (OK / DAMAGED, from Comments & Summary)
@@ -502,3 +502,4 @@ if __name__ == "__main__":
     else:
         init_db(); threading.Thread(target=cleanup_loop, daemon=True).start()
         print("Vendor portal: http://localhost:%d   (reports folder: %s)" % (PORT, STORE)); ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
+

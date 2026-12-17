@@ -1,5 +1,5 @@
-"""Local print server for QAF-11-030 'Equipment Maintenance Record'  (stand-alone form: nothing is saved, nothing is linked to any other form or database).
-Run:  python server.py     then open http://localhost:8005
+﻿"""Local print server for QAF-11-030 'Equipment Maintenance Record'  (stand-alone form: nothing is saved, nothing is linked to any other form or database).
+Run:  python server.py     then open https://wofs.bastee.shop/vendor
 Needs: Python 3.9+, `pip install lxml`, and LibreOffice (soffice) installed.
 POST /print (JSON) -> PDF shown in the browser | POST /pdf -> PDF download | POST /docx -> filled Word file.   All made from the ORIGINAL QA template.
 """
@@ -61,3 +61,4 @@ if __name__ == "__main__":
     if not (os.path.exists(SOFFICE) or shutil.which(SOFFICE)): print("WARNING: LibreOffice (soffice) not found - PDF will fail; set $env:SOFFICE", file=sys.stderr)
     print("Equipment Maintenance Record (QAF-11-030): http://localhost:%d" % PORT)
     ThreadingHTTPServer((HOST, PORT), H).serve_forever()
+

@@ -1,7 +1,7 @@
-"""TRS MPI sheet viewer (read-only). Shows the workbook tabs as in Excel: same headings, same columns. Plus a search box (serial number, all sheets).
+﻿"""TRS MPI sheet viewer (read-only). Shows the workbook tabs as in Excel: same headings, same columns. Plus a search box (serial number, all sheets).
 Last Minor/Major Service are shown empty (BLANK_COLS). MPI On / MPI Due / Days Until MPI Due / Comment are shown ONLY for a tool whose MPI date
 came from an inspection report applied by the vendor portal (see LINKED_COLS); all other tools show them empty. The database itself is not changed here.
-Run:  .\\start_mpi_viewer.ps1   (asks for the postgres password)   ->  http://localhost:8003
+Run:  .\\start_mpi_viewer.ps1   (asks for the postgres password)   ->  https://wofs.bastee.shop/mpi
 """
 import json, os, re, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,7 +36,7 @@ LINKED_SQL = ("EXISTS (SELECT 1 FROM inspection_reports r WHERE r.equipment_id =
               "AND r.applied_at IS NOT NULL AND r.source = 'vendor_portal' AND r.performed_on = v.mpi_on)")
 # The four register tabs of the workbook: sheet name -> (table, [(column, Excel heading)])
 REG = {
- "JAM LOAD CELL REGISTRY": ("jam_load_cells", [("item_no", "ITEM"), ("jam_unit", "JAM UNIT"), ("load_cell", "LOAD CELL"), ("model", "MODEL"), ("area_in2", "AREA in²"),
+ "JAM LOAD CELL REGISTRY": ("jam_load_cells", [("item_no", "ITEM"), ("jam_unit", "JAM UNIT"), ("load_cell", "LOAD CELL"), ("model", "MODEL"), ("area_in2", "AREA inÂ²"),
         ("range_mamp", "RANGE mAmp"), ("range_lbf", "RANGE lbf"), ("calibration_date", "CALIBRATION DATE"), ("calibration_due_date", "CALIBRATION DUE DATE"),
         ("status", "STATUS"), ("customer", "CUSTOMER"), ("location", "LOCATION")]),
  "TORQUE GAUGE": ("torque_gauges", [("item_no", "Item"), ("gauge_sn", "Torque Gauge S/N"), ("gauge_model", "Torque Gauge Model"), ("max_torque_ftlbs", "Torque Gauge Max Torque (ft.lbs)"),
@@ -154,4 +154,6 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 if __name__ == "__main__":
-    print("MPI viewer (read-only) on http://localhost:%d   DSN: %s" % (PORT, DSN)); ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
+    print("MPI viewer (read-only) on http://localhost:%d   DSN: %s" % (PORT, DSN)); ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
+
+

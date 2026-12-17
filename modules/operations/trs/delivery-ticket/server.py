@@ -1,4 +1,4 @@
-"""Local print server for the QAF-002 Delivery Ticket.
+﻿"""Local print server for the QAF-002 Delivery Ticket.
 Run:  python server.py     then open http://localhost:8000
 Needs: Python 3.9+, `pip install lxml`, and LibreOffice (soffice) installed.
 POST /print (JSON)  ->  PDF made from the ORIGINAL QA template (layout untouched).
@@ -655,4 +655,5 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
 
 if __name__ == "__main__":
-    print("Open http://localhost:8000"); HTTPServer(("0.0.0.0", 8000), H).serve_forever()
+    print("Open https://wofs.bastee.shop/dn"); HTTPServer(("0.0.0.0", 8000), H).serve_forever()
+

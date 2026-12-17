@@ -1,4 +1,4 @@
-"""Vendor Portal for inspection reports (Wellserve ERP / TRS).    http://localhost:8003
+﻿"""Vendor Portal for inspection reports (Wellserve ERP / TRS).    https://wofs.bastee.shop/mpi
 Vendors (or office staff with their own login) upload inspection report PDFs - one or MANY at once. The system reads the TEXT of every page
 of every PDF itself and stores it; it never trusts what a vendor typed. Later the Delivery Ticket looks for the DN's serial numbers inside that
 text and builds the inspection-report PDF for the DN. Expired reports are kept RETENTION_MONTHS (2) after their expiry date and then deleted.
@@ -379,3 +379,4 @@ if __name__ == "__main__":
     else:
         init_db(); threading.Thread(target=cleanup_loop, daemon=True).start()
         print("Vendor portal: http://localhost:%d   (reports folder: %s)" % (PORT, STORE)); ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
+
