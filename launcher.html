@@ -1,0 +1,32 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wellserve ERP</title><style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#16181d;--mut:#5b6270;--line:#d9dce2;--acc:#0b5cad;--ok:#1a7f45;--bad:#b3261e;--wait:#a86a00;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#14171a;--card:#1d2126;--ink:#eceff1;--mut:#9aa3ad;--line:#343a42;--acc:#6ab0ff;--ok:#5fd18a;--bad:#ff8d85;--wait:#f0b44c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Segoe UI",Arial,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:18px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{font-size:20px;margin:0}h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:26px 0 10px}
+main{max-width:1100px;margin:0 auto;padding:6px 24px 40px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.tile b{font-size:15px}.tile span.t{color:var(--mut);font-size:13px}.row{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mut);flex:none}.dot.running{background:var(--ok)}.dot.failed,.dot.noport{background:var(--bad)}.dot.starting{background:var(--wait)}
+.st{font-size:12px;color:var(--mut);flex:1}button,a.btn{font:inherit;font-size:13px;padding:5px 12px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;cursor:pointer;text-decoration:none}
+a.btn.go{background:var(--acc);color:#fff;border-color:var(--acc)}a.btn.off{opacity:.4;pointer-events:none}button:disabled{opacity:.4;cursor:default}
+.err{font:11px/1.3 Consolas,monospace;color:var(--bad);white-space:pre-wrap;margin-top:4px;max-height:5.5em;overflow:auto}
+</style></head><body>
+<header><h1>Wellserve ERP</h1><span><button id="all">Start all</button> <button id="none">Stop all</button></span></header>
+<main id="m"></main>
+<script>
+var $=function(i){return document.getElementById(i)},cfg=null,st={},names={running:'Running',starting:'Starting...',stopped:'Stopped',failed:'Failed to start',noport:'Port not found'};
+function post(u){return fetch(u,{method:'POST'}).then(refresh)}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function draw(){if(!cfg)return;var h='';cfg.sections.forEach(function(sec){h+='<h2>'+esc(sec.title)+'</h2><div class="grid">';sec.tiles.forEach(function(t){
+ var s=st[t.server]||{state:'stopped'},run=s.state==='running',url=s.port?location.protocol+'//'+location.hostname+':'+s.port+t.path:'#';
+ h+='<div class="tile"><b>'+esc(t.title)+'</b><span class="t">'+esc(t.text)+'</span><div class="row"><span class="dot '+s.state+'"></span><span class="st">'+names[s.state]+'</span>'
+  +'<a class="btn go'+(run?'':' off')+'" href="'+url+'" target="_blank">Open</a>'
+  +(run?'<button data-a="stop/'+t.server+'"'+(s.own===false?' disabled title="Started outside the launcher"':'')+'>Stop</button>':'<button data-a="start/'+t.server+'">Start</button>')+'</div>'
+  +(s.state==='failed'||s.state==='noport'?'<div class="err">'+esc(s.text)+'</div>':'')+'</div>'});h+='</div>'});
+ $('m').innerHTML=h;document.querySelectorAll('button[data-a]').forEach(function(b){b.onclick=function(){post('/api/'+b.dataset.a)}})}
+function refresh(){return fetch('/api/status').then(function(r){return r.json()}).then(function(d){st=d;draw()}).catch(function(){})}
+$('all').onclick=function(){post('/api/start_all')};$('none').onclick=function(){post('/api/stop_all')};
+fetch('/api/config').then(function(r){return r.json()}).then(function(c){cfg=c;refresh();setInterval(refresh,2000)});
+</script></body></html>

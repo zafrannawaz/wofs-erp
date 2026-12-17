@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Equipment Maintenance Record</title>
+<style>
+:root{--line:#111;--bg:#eef0f3;--bar:#1f2d3d;--acc:#0b6bcb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:Arial,Helvetica,sans-serif;color:#111}
+.bar{position:sticky;top:0;z-index:5;background:var(--bar);padding:8px 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bar button{font:600 14px Arial;border:0;border-radius:6px;padding:8px 14px;cursor:pointer;background:#fff;color:#111}
+.bar button.p{background:var(--acc);color:#fff}
+.bar .msg{color:#fff;font-size:13px;margin-left:6px}
+.sheet{max-width:860px;margin:14px auto;background:#fff;padding:18px 22px 26px;box-shadow:0 1px 6px #0003}
+.head{display:flex;align-items:flex-end;justify-content:center;gap:10px;border-bottom:1px solid #333;padding-bottom:4px}
+.head b{font-size:19px}
+h1{font-size:17px;text-align:center;margin:10px 0 14px}
+table{width:100%;border-collapse:collapse;margin-bottom:12px}
+td,th{border:1px solid var(--line);padding:3px 6px;font-size:15px;vertical-align:middle}
+td.l{white-space:nowrap}
+input[type=text],input[type=date]{width:100%;border:0;font:15px Arial;padding:3px 2px;background:transparent;outline:none}
+input[type=text]:focus,input[type=date]:focus{background:#fff9d6}
+.inl{display:flex;align-items:center;gap:6px}
+.inl input[type=text],.inl input[type=date]{flex:1;min-width:0}
+.n{width:34px;text-align:right;color:#444;font-size:14px;padding-right:6px}
+.yn label{margin-right:12px;cursor:pointer;white-space:nowrap}
+.yn input{transform:scale(1.2);margin-right:4px}
+.ttl{font-weight:bold;font-size:20px;text-align:center}
+th{font-weight:normal;text-align:center}
+.sub{color:#555;font-size:12px}
+.fixed{font-weight:normal}
+.sig{color:#888;font-size:13px;text-align:center}
+@media(max-width:640px){td,th{font-size:14px}.sheet{padding:10px}}
+</style></head><body>
+<div class="bar">
+  <button class="p" onclick="act('print')">Print (official PDF)</button>
+  <button onclick="act('pdf')">Download PDF</button>
+  <button onclick="act('docx')">Download Word</button>
+  <button onclick="clearAll()">Clear form</button>
+  <a href="/" id="home" style="display:none;color:#fff;font-size:13px;margin-left:8px">&larr; All forms</a>
+  <span class="msg" id="msg"></span>
+</div>
+<div class="sheet" id="sheet">
+  <div class="head"><b>Wellserve Oilfield Services (Pvt) Limited</b></div>
+  <h1>Equipment Maintenance Record</h1>
+
+  <table>
+    <tr><td colspan="2"><div class="inl">Equipment Description :<input type="text" id="description" maxlength="45"></div></td></tr>
+    <tr><td><div class="inl">Equipment Asset No :<input type="text" id="asset_no" maxlength="24"></div></td>
+        <td><div class="inl">Date Equipment Received :<input type="date" id="date_received"></div></td></tr>
+    <tr><td class="yn" data-yn="major">Major Overhaul : &nbsp;<label><input type="checkbox" value="yes">Yes</label><label><input type="checkbox" value="no">No</label></td>
+        <td class="yn" data-yn="check_repair">Check / Repair Only : &nbsp;<label><input type="checkbox" value="yes">Yes</label><label><input type="checkbox" value="no">No</label></td></tr>
+  </table>
+
+  <table id="problems"><tr><td colspan="2">Problem Found ( Number Each One)</td></tr></table>
+
+  <table id="notrep">
+    <tr><td colspan="2">Were Faults reported on service check and fault report? &nbsp; <span class="fixed">NO</span></td></tr>
+    <tr><td colspan="2">If fault is not reported, give numbers as in problems found.</td></tr>
+  </table>
+
+  <table><tr><td class="yn" data-yn="max_output">Maximum output recorded after overhaul / repair : &nbsp;<label><input type="checkbox" value="yes">Yes</label><label><input type="checkbox" value="no">No</label></td></tr></table>
+
+  <table id="parts">
+    <tr><td class="ttl" colspan="3">Parts Used In Repair &amp; Maintenance</td></tr>
+    <tr><th style="width:24%">Part No</th><th style="width:16%">Qty Used</th><th>Description</th></tr>
+  </table>
+
+  <table id="comments"><tr><td>Comments</td></tr></table>
+
+  <table>
+    <tr><td><div class="inl" style="gap:14px">
+      <div style="flex:1;text-align:center"><input type="text" id="technician" maxlength="24" style="text-align:center"><div class="sub">Name of Technician</div></div>
+      <div style="flex:1;text-align:center"><div style="height:27px"></div><div class="sig">Signature (signed by hand on the print)</div></div>
+      <div style="flex:1;text-align:center"><input type="date" id="final_date" style="text-align:center"><div class="sub">Date of Final Check</div></div>
+    </div></td></tr>
+  </table>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const BASE=location.pathname.replace(/\/$/,'')+'/';   // '/' when run alone, '/f/MR/' (or '/f/EU/') inside the QAF-11 hub
+function addRows(tid,count,mk){const t=$(tid);for(let i=0;i<count;i++){const tr=document.createElement('tr');tr.innerHTML=mk(i);t.appendChild(tr);}}
+addRows('problems',14,i=>`<td><div class="inl"><span class="n">${i+1}.</span><input type="text" data-k="problems" maxlength="64"></div></td>`);
+addRows('notrep',10,i=>`<td><input type="text" data-k="not_reported" maxlength="70"></td>`);
+addRows('parts',24,i=>`<td><input type="text" data-k="pn" maxlength="12"></td><td><input type="text" data-k="qty" maxlength="8" style="text-align:center"></td><td><input type="text" data-k="pd" maxlength="42"></td>`);
+addRows('comments',3,i=>`<td><input type="text" data-k="comments" maxlength="${i==0?50:64}"></td>`);
+
+// Yes / No boxes: click again to clear
+document.querySelectorAll('[data-yn]').forEach(td=>td.querySelectorAll('input').forEach(cb=>cb.addEventListener('change',()=>{if(cb.checked)td.querySelectorAll('input').forEach(o=>{if(o!==cb)o.checked=false});save();})));
+const ynVal=k=>{const c=document.querySelector(`[data-yn="${k}"] input:checked`);return c?c.value:''};
+const dmy=(v,long)=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(v||'');return m?`${m[3]}/${m[2]}/${long?m[1]:m[1].slice(2)}`:''};
+const col=k=>[...document.querySelectorAll(`[data-k="${k}"]`)].map(e=>e.value);
+
+function data(){const pn=col('pn'),qty=col('qty'),pd=col('pd');
+ return {description:$('description').value,asset_no:$('asset_no').value,date_received:dmy($('date_received').value),
+  major:ynVal('major'),check_repair:ynVal('check_repair'),problems:col('problems'),not_reported:col('not_reported'),max_output:ynVal('max_output'),
+  parts:pn.map((p,i)=>({part_no:p,qty:qty[i],desc:pd[i]})),comments:col('comments'),technician:$('technician').value,final_date:dmy($('final_date').value)};}
+
+function say(t,bad){const m=$('msg');m.textContent=t;m.style.color=bad?'#ffb4b4':'#fff'}
+async function act(kind){
+  const w=kind==='print'?window.open('','_blank'):null;say('Preparing...');
+  try{
+    const r=await fetch(BASE+kind,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data())});
+    if(!r.ok)throw new Error(await r.text());
+    const blob=await r.blob(),url=URL.createObjectURL(blob);
+    if(kind==='print'){w.location=url}else{const a=document.createElement('a');a.href=url;a.download=(r.headers.get('Content-Disposition')||'').split('filename=')[1]?.replace(/"/g,'')||'record';document.body.appendChild(a);a.click();a.remove()}
+    say('Done');
+  }catch(e){if(w)w.close();say(String(e.message||e),true)}
+}
+// draft is kept in this browser only, so an accidental reload does not lose the typing
+const KEY='qaf-11-030-draft';
+function save(){try{const s={f:[...document.querySelectorAll('input[type=text],input[type=date]')].map(e=>e.value),y:[...document.querySelectorAll('[data-yn] input')].map(e=>e.checked)};localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(!s)return;document.querySelectorAll('input[type=text],input[type=date]').forEach((e,i)=>e.value=s.f[i]||'');document.querySelectorAll('[data-yn] input').forEach((e,i)=>e.checked=!!s.y[i])}catch(e){}}
+function clearAll(){if(!confirm('Clear the whole form?'))return;document.querySelectorAll('input[type=text],input[type=date]').forEach(e=>e.value='');document.querySelectorAll('[data-yn] input').forEach(e=>e.checked=false);save();say('')}
+document.addEventListener('input',save);load();if(BASE!=='/')$('home').style.display='inline';
+</script></body></html>
